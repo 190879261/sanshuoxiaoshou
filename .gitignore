@@ -1,0 +1,42 @@
+# === 前端 salemanager-om-new ===
+salemanager-om-new/node_modules/
+salemanager-om-new/dist/
+salemanager-om-new/dist-ssr/
+salemanager-om-new/.vite/
+salemanager-om-new/.turbo/
+salemanager-om-new/.cache/
+salemanager-om-new/.DS_Store
+salemanager-om-new/*.local
+salemanager-om-new/.eslintcache
+salemanager-om-new/.stylelintcache
+
+# === 后端 salemanager-api ===
+salemanager-api/[Dd]ebug/
+salemanager-api/[Rr]elease/
+salemanager-api/[Bb]in/
+salemanager-api/[Oo]bj/
+salemanager-api/[Ll]og/
+salemanager-api/[Ll]ogs/
+salemanager-api/.vs/
+salemanager-api/MyFurionApi.Web.Entry/wwwroot/uploads/
+salemanager-api/MyFurionApi.Web.Entry/log/
+salemanager-api/packages/
+salemanager-api/*.suo
+salemanager-api/*.user
+salemanager-api/*.userprefs
+salemanager-api/MyFurionApi.Application/MyFurionApi.Application.xml
+salemanager-api/MyFurionApi.Core/MyFurionApi.Core.xml
+salemanager-api/MyFurionApi.Web.Core/MyFurionApi.Web.Core.xml
+
+# === 通用 ===
+.vs/
+.vscode/
+logs/
+*.log
+*.db
+*.sqlite
+.DS_Store
+Thumbs.db
+# === 工具 tools ===
+tools/**/bin/
+tools/**/obj/
