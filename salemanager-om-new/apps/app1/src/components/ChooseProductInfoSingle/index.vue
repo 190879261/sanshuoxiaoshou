@@ -2,7 +2,6 @@
 import api from '@/api'
 import { TreeEleProps } from '@/utils/const'
 import dayjs from '@/utils/dayjs'
-// import { getEnumOptions } from '@/utils/common'
 
 defineOptions({
   name: 'ChooseProductInfoSingle',
@@ -19,12 +18,11 @@ const props = withDefaults(
     title: '选择产品',
     width: '80%',
     search: {},
-    // defaultCheckValue: 0,
   },
 )
 
 const emits = defineEmits<{
-  pick: [data: any]
+  pick: [rows: any[]]
 }>()
 
 // ------------------------------------------------ 左侧树形目录 ------------------------------------------------
@@ -43,42 +41,74 @@ function getTreeList() {
     if (res.Succeeded) {
       res.Data ??= []
       treeListData.value = res.Data
-      // if (res.Data.length > 0) {
-      //   formData.value = res.Data[0]
-      // }
     }
   })
 }
 
 // ------------------------------------------------ 左侧树形目录 end ------------------------------------------------
 
-const { pageInfo, dataTotal, sizeChange, currentChange, sortChange } = useMyPagination(getDataList)
+// 分页状态
+const pageIndex = ref(1)
+const pageSize = ref(20)
+const dataTotal = ref(0)
 
 const visible = defineModel<boolean>({
   default: false,
 })
 
-// 列表
 const dataList = ref([])
+const pageQuery = ref<any>({ Name: '' })
 
-const pageQuery = ref<any>({
-  Name: '',
-})
+// 表格 ref + 勾选管理
+const tableRef = ref()
+const preservedSelectionIds = ref<Set<number>>(new Set())
+let suppressSelectionUpdate = false
 
-// 列表勾选数据
-const selectionData = ref({
-  data: {},
-  id: 0,
-})
+function handleSelectionChange(selection: any[]) {
+  multipleSelection.value = selection
+  if (suppressSelectionUpdate) return
+
+  const currentPageIds = new Set((dataList.value as any[]).map((row: any) => row.Id))
+  const nextIds = new Set(preservedSelectionIds.value)
+  for (const id of currentPageIds) nextIds.delete(id)
+  for (const row of selection) nextIds.add(row.Id)
+  preservedSelectionIds.value = nextIds
+}
+
+const multipleSelection = ref<any[]>([])
+
+function restoreSelection() {
+  nextTick(() => {
+    if (!tableRef.value) return
+    suppressSelectionUpdate = true
+    tableRef.value.clearSelection()
+    const rowsToSelect = (dataList.value as any[]).filter(row => preservedSelectionIds.value.has(row.Id))
+    rowsToSelect.forEach((row) => {
+      tableRef.value.toggleRowSelection(row, true)
+    })
+    suppressSelectionUpdate = false
+  })
+}
+
+function onSelectAll() {
+  if (!tableRef.value || !dataList.value.length) return
+  tableRef.value.toggleAllSelection()
+}
+
+function onClearSelection() {
+  suppressSelectionUpdate = true
+  tableRef.value?.clearSelection()
+  suppressSelectionUpdate = false
+  preservedSelectionIds.value = new Set()
+}
 
 /**
  * 获取数据列表
  */
 function getDataList() {
   loading.value = true
-  // 合并搜索条件
   const fianlSearchQuery = {
-    PageInfo: pageInfo.value,
+    PageInfo: { PageIndex: pageIndex.value, PageSize: pageSize.value, OrderBy: 'Id DESC' },
     ...pageQuery.value,
     ...props.search,
   }
@@ -87,26 +117,54 @@ function getDataList() {
     if (res.Succeeded) {
       dataList.value = res.Data.Items
       dataTotal.value = res.Data.TotalCount
+      restoreSelection()
     }
   })
 }
 
-// 行点击事件
-function tableCurrentChange(row: any) {
-  if (!row) {
-    return
-  }
-  selectionData.value.id = row.Id
-  selectionData.value.data = row
+function handleCurrentChange(page: number) {
+  pageIndex.value = page
+  getDataList()
 }
 
-// 排序字段映射
+function handleSizeChange(size: number) {
+  pageSize.value = size
+  pageIndex.value = 1
+  getDataList()
+}
+
 const orderByColumnMap = new Map<string, string>()
 orderByColumnMap.set('FlagText', 'Flag')
 
+function handleSortChange(data: { prop: string | null, order: string | null }) {
+  const { prop, order } = data
+  if (!prop || !order) return
+  const columnTir = orderByColumnMap.get(prop as string) ?? prop
+  const dir = order === 'ascending' ? 'ASC' : 'DESC'
+  pageIndex.value = 1
+  const fianlSearchQuery = {
+    PageInfo: { PageIndex: pageIndex.value, PageSize: pageSize.value, OrderBy: `${columnTir} ${dir}` },
+    ...pageQuery.value,
+    ...props.search,
+  }
+  loading.value = true
+  api.post('api/ProductInfo/get/pagelist', fianlSearchQuery).then((res: any) => {
+    loading.value = false
+    if (res.Succeeded) {
+      dataList.value = res.Data.Items
+      dataTotal.value = res.Data.TotalCount
+      restoreSelection()
+    }
+  })
+}
+
 function onPick() {
-  if (selectionData.value.data) {
-    emits('pick', selectionData.value.data)
+  if (preservedSelectionIds.value.size > 0) {
+    const allSelectedRows: any[] = []
+    ;(dataList.value as any[]).forEach(row => {
+      if (preservedSelectionIds.value.has(row.Id)) allSelectedRows.push(row)
+    })
+    emits('pick', allSelectedRows)
   }
   onCancel()
 }
@@ -115,7 +173,6 @@ function onCancel() {
   visible.value = false
 }
 
-// 树节点点击
 function onTreeNodeClick(data: any) {
   formData.value = data
   if (pageQuery.value.CategoryId === data.Id) {
@@ -125,7 +182,8 @@ function onTreeNodeClick(data: any) {
   else {
     pageQuery.value.CategoryId = data.Id
   }
-  currentChange()
+  pageIndex.value = 1
+  getDataList()
 }
 
 // ------------- 图片预览 ------------------
@@ -142,10 +200,16 @@ function handlePreview(files: any[]) {
   imagesPreviewOptions.value.visible = true
 }
 
-// ------------- 图片预览 ------------------
+watch(visible, (val) => {
+  if (val) {
+    preservedSelectionIds.value = new Set()
+    multipleSelection.value = []
+    pageIndex.value = 1
+    getDataList()
+  }
+})
 
 onMounted(() => {
-  selectionData.value.id = props.defaultCheckValue
   getTreeList()
   getDataList()
 })
@@ -178,21 +242,32 @@ onMounted(() => {
               <ul class="filter-container">
                 <li class="filter-item">
                   <label>产品名称</label>
-                  <el-input v-model="pageQuery.Name" clearable placeholder="请输入" @change="currentChange()" />
+                  <el-input v-model="pageQuery.Name" clearable placeholder="请输入" @change="handleCurrentChange(1)" />
                 </li>
                 <li class="filter-item">
                   <label>规格型号</label>
-                  <el-input v-model="pageQuery.Spec" clearable placeholder="请输入" @change="currentChange()" />
+                  <el-input v-model="pageQuery.Spec" clearable placeholder="请输入" @change="handleCurrentChange(1)" />
+                </li>
+                <li class="filter-item">
+                  <el-button type="primary" plain size="small" @click="onSelectAll">
+                    全选当前页
+                  </el-button>
+                </li>
+                <li class="filter-item">
+                  <el-button type="danger" plain size="small" @click="onClearSelection">
+                    清空全部
+                  </el-button>
+                </li>
+                <li class="filter-item" style="margin-left: auto;">
+                  <span style="color: #409EFF; font-size: 14px;">
+                    已选 {{ preservedSelectionIds.size }} 项
+                  </span>
                 </li>
               </ul>
             </div>
 
-            <el-table v-loading="loading" class="my-4" :data="dataList" stripe highlight-current-row border height="calc(100vh - 485px)" @sort-change="(sc) => sortChange(sc, orderByColumnMap)" @current-change="tableCurrentChange">
-              <el-table-column label="" width="35" align="center" fixed="left">
-                <template #default="{ row }">
-                  <el-radio v-model="selectionData.id" :label="row.Id" />
-                </template>
-              </el-table-column>
+            <el-table ref="tableRef" v-loading="loading" row-key="Id" class="my-4" :data="dataList" stripe border height="calc(100vh - 485px)" @sort-change="handleSortChange" @selection-change="handleSelectionChange">
+              <el-table-column type="selection" width="40" align="center" fixed="left" />
               <el-table-column label="产品名称" prop="Name" min-width="200" align="center" sortable="custom" show-overflow-tooltip fixed />
               <el-table-column label="规格型号" prop="Spec" min-width="140" align="center" sortable="custom" show-overflow-tooltip />
               <el-table-column label="类别" prop="CategoryName" min-width="140" align="center" sortable="custom" show-overflow-tooltip />
@@ -206,9 +281,7 @@ onMounted(() => {
               <el-table-column label="图片" width="140" align="center">
                 <template #default="{ row }">
                   <div v-if="row.AttachList && row.AttachList.length > 0" class="image-stack-container" @click="handlePreview(row.AttachList)">
-                    <!-- 第一张图片作为主图 -->
                     <ElImage :src="row.AttachList[0].url || row.AttachList[0].FileWebPath" class="main-image" fit="cover" lazy />
-                    <!-- 叠加层显示图片数量 -->
                     <div v-if="row.AttachList.length > 1" class="image-count-overlay">
                       +{{ row.AttachList.length - 1 }}
                     </div>
@@ -223,7 +296,19 @@ onMounted(() => {
               <el-table-column label="修改人" prop="UpdatedUserName" width="120" align="center" sortable="custom" show-overflow-tooltip />
               <el-table-column label="修改时间" prop="UpdatedTime" :formatter="(_row, _column, cellValue, _index) => { return dayjs(cellValue).format('YYYY-MM-DD HH:mm') }" width="160" align="center" sortable="custom" show-overflow-tooltip />
             </el-table>
-            <FaPagination :page="pageInfo.PageIndex" :size="pageInfo.PageSize" :total="dataTotal" @page-change="currentChange" @size-change="sizeChange" />
+
+            <el-pagination
+              class="mt-[16px] justify-end"
+              v-model:current-page="pageIndex"
+              v-model:page-size="pageSize"
+              :page-sizes="[10, 20, 30, 40, 50, 100]"
+              :total="dataTotal"
+              layout="total, sizes, prev, pager, next, jumper"
+              background
+              @current-change="handleCurrentChange"
+              @size-change="handleSizeChange"
+            />
+
             <el-image-viewer v-if="imagesPreviewOptions.visible" :url-list="imagesPreviewOptions.srcList" :initial-index="imagesPreviewOptions.index" @close="imagesPreviewOptions.visible = false" />
           </div>
         </div>
@@ -232,7 +317,10 @@ onMounted(() => {
         <ElButton size="large" @click="onCancel">
           取消
         </ElButton>
-        <ElButton type="primary" size="large" @click="onPick">
+        <ElButton v-if="preservedSelectionIds.size > 0" type="primary" size="large" @click="onPick">
+          确定（已选 {{ preservedSelectionIds.size }} 项）
+        </ElButton>
+        <ElButton v-else type="primary" size="large" disabled>
           确定
         </ElButton>
       </template>

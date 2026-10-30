@@ -259,8 +259,10 @@ const chooseSingleOption = ref({
   defaultCheckValue: 0,
 })
 
-function onChooseSinglePick(row: any) {
-  formData.value.ItemList.push(row)
+function onChooseSinglePick(rows: any[]) {
+  rows.forEach(row => {
+    formData.value.ItemList.push(row)
+  })
   setTimeout(() => {
     onCalcTotalPrice(null, null)
     onCalcTax()
