@@ -21,7 +21,7 @@ public class PurchaseRequestPageInput : BasePageQueryModel<PurchaseRequest>
     /// 供应商Id
     /// </summary>
     [PageQuery(PageQueryOperatorType.IntEqualWhenGreaterZero)]
-    public int SupplierId { get; set; }
+    public int? SupplierId { get; set; }
 
     /// <summary>
     /// 供应商名称
@@ -32,14 +32,14 @@ public class PurchaseRequestPageInput : BasePageQueryModel<PurchaseRequest>
     /// <summary>
     /// 采购方式
     /// </summary>
-    [PageQuery(PageQueryOperatorType.Equal)]
-    public PurchaseMethodEnum? PurchaseMethod { get; set; }
+    [PageQuery(PageQueryOperatorType.IntEqualWhenGreaterZero)]
+    public int? PurchaseMethod { get; set; }
 
     /// <summary>
     /// 状态
     /// </summary>
-    [PageQuery(PageQueryOperatorType.Equal)]
-    public PurchaseStatusEnum? Status { get; set; }
+    [PageQuery(PageQueryOperatorType.IntEqualWhenGreaterZero)]
+    public int? Status { get; set; }
 
     /// <summary>
     /// 申请人姓名

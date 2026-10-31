@@ -1,10 +1,8 @@
 import type { RouteRecordRaw } from 'vue-router'
 import MaterialRoute from './material'
-
 function Layout() {
   return import('@/layouts/index.vue')
 }
-
 const routes: RouteRecordRaw = {
   path: '/oa',
   component: Layout,
@@ -16,19 +14,18 @@ const routes: RouteRecordRaw = {
     expand: true,
   },
   children: [
-    // 采购申请（骨架页面）
     {
       path: '/oa/purchase-request/index',
-      name: 'PurchaseRequestIndex',
-      component: () => import('@/views/oa/purchase-request/index.vue'),
+      name: 'PurchaseRequestOaIndex',
+      component: () => import('@/views/purchase/index.vue'),
       meta: {
         title: '采购申请',
-        icon: 'ant-design:form-outlined',
+        auth: 'PurchaseRequest.show',
+        authPrefix: 'PurchaseRequest',
+        icon: 'ep:document-add',
       },
     },
-    // 原料管理
     MaterialRoute,
   ],
 }
-
 export default routes

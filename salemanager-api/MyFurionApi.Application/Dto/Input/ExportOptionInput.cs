@@ -46,6 +46,17 @@ public class OrderSalePreExportOptionInput : BaseFormExportOption
 }
 
 /// <summary>
+/// 采购列表导出选项
+/// </summary>
+public class PurchaseRequestExportOptionInput : BaseFormExportOption
+{
+    /// <summary>
+    /// 选定的Id集合，逗号分隔，为空则导出全部审批通过的数据
+    /// </summary>
+    public string Ids { get; set; }
+}
+
+/// <summary>
 /// 预销售单导出选项
 /// </summary>
 public class OrderSalePreExport2OptionInput : BaseFormExportOption

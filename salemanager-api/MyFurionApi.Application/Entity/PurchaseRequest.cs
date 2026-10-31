@@ -19,6 +19,24 @@ public class PurchaseRequest : BaseEntityStandard
     public string Title { get; set; }
 
     /// <summary>
+    /// 原料分类
+    /// </summary>
+    [FsColumn(100)]
+    public string RawCategory { get; set; }
+
+    /// <summary>
+    /// 型号规格
+    /// </summary>
+    [FsColumn(200)]
+    public string Spec { get; set; }
+
+    /// <summary>
+    /// 采购数量
+    /// </summary>
+    [FsColumn()]
+    public decimal Quantity { get; set; }
+
+    /// <summary>
     /// 采购预算（元）
     /// </summary>
     [FsColumn(IsNullable = false, ColumnDataType = DBColumnDataType.Money)]

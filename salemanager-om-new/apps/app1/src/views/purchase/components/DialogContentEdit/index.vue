@@ -9,7 +9,7 @@ const props = withDefaults(
     dataId: number
   }>(),
   {
-    width: '45%',
+    width: '55%',
     dataId: 0,
   },
 )
@@ -21,23 +21,33 @@ const visible = defineModel<boolean>({
   default: false,
 })
 
+const accountStore = useAppAccountStore()
+const isSuperAdmin = computed(() => accountStore.permissions.includes('ALL'))
+
 const loading = ref(false)
 const formRef = useTemplateRef<FormInstance>('formMain')
 const formData = ref<any>({})
 
-// 采购方式选项
 const purchaseMethodOptions = [
   { label: '自采', value: 1 },
   { label: '供应', value: 2 },
 ]
 
-// 供应商列表
 const supplierList = ref<any[]>([])
 
 const rules = ref<FormRules>({
   Title: [
     { required: true, message: '请输入标题', trigger: 'blur' },
     { min: 1, max: 200, message: '长度范围在1-200之间', trigger: 'blur' },
+  ],
+  RawCategory: [
+    { required: true, message: '请输入原料分类', trigger: 'blur' },
+  ],
+  Spec: [
+    { required: true, message: '请输入型号规格', trigger: 'blur' },
+  ],
+  Quantity: [
+    { required: true, message: '请输入采购数量', trigger: 'blur' },
   ],
   Budget: [
     { required: true, message: '请输入采购预算', trigger: 'blur' },
@@ -48,19 +58,11 @@ const rules = ref<FormRules>({
   SupplierId: [
     { required: true, message: '请选择供应商', trigger: 'change' },
   ],
-  Remark: [
-    { required: false, message: '请输入', trigger: 'blur' },
-    { min: 1, max: 500, message: '长度范围在1-500之间' },
-  ],
 })
 
-// 获取供应商列表
 function getSupplierList() {
   api.post('api/SupplierInfo/get/pagelist', {
-    PageInfo: {
-      PageIndex: 1,
-      PageSize: 1000,
-    },
+    PageInfo: { PageIndex: 1, PageSize: 1000 },
   }).then((res: any) => {
     if (res.Succeeded) {
       supplierList.value = res.Data.Items || []
@@ -68,13 +70,10 @@ function getSupplierList() {
   })
 }
 
-// 获取详情
 function getDataInfo() {
   if (props.dataId < 1) {
-    // 新增时设置默认值
     formData.value = {
       PurchaseMethod: 1,
-      Status: 1,
     }
     return
   }
@@ -87,18 +86,17 @@ function getDataInfo() {
   })
 }
 
-// 提交
 const onSubmit = useDebounceFn(() => {
-  const urlAction = formData.value.Id > 0 ? 'edit' : 'add'
   formRef.value?.validate((valid) => {
     if (valid) {
+      const urlAction = formData.value.Id > 0 ? 'edit' : 'add'
       const postData = { ...formData.value }
-      // 处理供应商名称
       if (postData.SupplierId) {
         const supplier = supplierList.value.find(item => item.Id === postData.SupplierId)
-        if (supplier) {
-          postData.SupplierName = supplier.Name
-        }
+        if (supplier) postData.SupplierName = supplier.Name
+      }
+      if (!postData.Id) {
+        postData.Status = isSuperAdmin ? 2 : 1
       }
       api.post(`api/PurchaseRequest/${urlAction}`, postData).then((res: any) => {
         if (res.Succeeded) {
@@ -134,8 +132,32 @@ onMounted(() => {
         <el-form ref="formMain" :model="formData" :rules="rules" label-width="120px" label-suffix="：" class="form-edit">
           <el-row>
             <el-col :span="24">
+              <el-form-item label="申请编号">
+                <el-input v-model="formData.Code" disabled placeholder="系统自动生成" />
+              </el-form-item>
+            </el-col>
+
+            <el-col :span="24">
               <el-form-item label="标题" prop="Title">
                 <el-input v-model="formData.Title" type="text" size="large" clearable placeholder="请输入标题" />
+              </el-form-item>
+            </el-col>
+
+            <el-col :span="12">
+              <el-form-item label="原料分类" prop="RawCategory">
+                <el-input v-model="formData.RawCategory" type="text" size="large" clearable placeholder="请输入原料分类" />
+              </el-form-item>
+            </el-col>
+
+            <el-col :span="12">
+              <el-form-item label="型号规格" prop="Spec">
+                <el-input v-model="formData.Spec" type="text" size="large" clearable placeholder="请输入型号规格" />
+              </el-form-item>
+            </el-col>
+
+            <el-col :span="12">
+              <el-form-item label="采购数量" prop="Quantity">
+                <el-input-number v-model="formData.Quantity" :precision="2" :min="0" :max="999999999" size="large" controls-position="right" placeholder="请输入采购数量" style="width: 100%" />
               </el-form-item>
             </el-col>
 
@@ -153,7 +175,7 @@ onMounted(() => {
               </el-form-item>
             </el-col>
 
-            <el-col :span="24">
+            <el-col :span="12">
               <el-form-item label="供应商" prop="SupplierId">
                 <el-select v-model="formData.SupplierId" size="large" filterable placeholder="请选择供应商" style="width: 100%">
                   <el-option v-for="item in supplierList" :key="item.Id" :label="item.Name" :value="item.Id" />
@@ -173,8 +195,11 @@ onMounted(() => {
         <ElButton size="large" @click="onCancel">
           取消
         </ElButton>
-        <ElButton type="primary" size="large" @click="onSubmit">
-          确定
+        <ElButton v-if="isSuperAdmin" type="success" size="large" @click="onSubmit">
+          提交
+        </ElButton>
+        <ElButton v-else type="primary" size="large" @click="onSubmit">
+          提交审批
         </ElButton>
       </template>
     </el-dialog>

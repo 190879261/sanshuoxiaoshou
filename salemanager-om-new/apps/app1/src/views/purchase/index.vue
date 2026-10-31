@@ -109,7 +109,7 @@ function onApprovePass(row: any) {
     title: '确认信息',
     content: `确定要批准【${row.Code}】采购申请吗？`,
     onConfirm: () => {
-      api.post('api/PurchaseRequest/approve/pass', { id: row.Id, opinion: '' }).then((res: any) => {
+      api.get('api/PurchaseRequest/approve/pass', { params: { id: row.Id, opinion: '' } }).then((res: any) => {
         if (res.Succeeded) {
           useFaToast().success(res.Data)
           currentChange()
@@ -128,7 +128,7 @@ function onApproveReject(row: any) {
     title: '确认信息',
     content: `确定要不批准【${row.Code}】采购申请吗？`,
     onConfirm: () => {
-      api.post('api/PurchaseRequest/approve/reject', { id: row.Id, opinion: '' }).then((res: any) => {
+      api.get('api/PurchaseRequest/approve/reject', { params: { id: row.Id, opinion: '' } }).then((res: any) => {
         if (res.Succeeded) {
           useFaToast().success(res.Data)
           currentChange()
@@ -153,18 +153,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col h-full w-full absolute">
-    <div>
-      <div class="table-tool mb-0">
+  <div>
+    <FaPageMain>
+      <div class="table-tool">
         <ul class="filter-container">
-          <li class="filter-item">
-            <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.add`" type="primary" @click="onItemEdit(0)">
-              <template #icon>
-                <FaIcon name="i-ep:plus" />
-              </template>
-              添加申请
-            </el-button>
-          </li>
           <li class="filter-item">
             <label>供应商</label>
             <el-input v-model="pageQuery.SupplierName" clearable placeholder="请输入供应商名称" @change="currentChange()" />
@@ -180,11 +172,26 @@ onMounted(() => {
             <el-date-picker v-model="searchRangeDate" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" :shortcuts="DatePickShortcuts" @change="searchDateChange" />
           </li>
         </ul>
+        <div class="btn-container">
+          <el-button type="primary" @click="onItemEdit(0)">
+            <template #icon>
+              <FaIcon name="i-ep:plus" />
+            </template>
+            添加
+          </el-button>
+        </div>
       </div>
 
-      <el-table v-loading="loading" :data="dataList" stripe highlight-current-row border height="calc(100vh - 270px)" @sort-change="(sc) => sortChange(sc, orderByColumnMap)">
+      <el-table v-loading="loading" class="my-4" :data="dataList" stripe highlight-current-row border height="calc(100vh - 310px)" @sort-change="(sc) => sortChange(sc, orderByColumnMap)">
         <el-table-column label="申请编号" prop="Code" min-width="150" align="center" sortable="custom" show-overflow-tooltip fixed />
         <el-table-column label="标题" prop="Title" min-width="200" align="center" sortable="custom" show-overflow-tooltip />
+        <el-table-column label="原料分类" prop="RawCategory" width="120" align="center" sortable="custom" show-overflow-tooltip />
+        <el-table-column label="型号规格" prop="Spec" width="150" align="center" sortable="custom" show-overflow-tooltip />
+        <el-table-column label="采购数量" prop="Quantity" width="110" align="center" sortable="custom">
+          <template #default="{ row }">
+            {{ row.Quantity?.toFixed(2) }}
+          </template>
+        </el-table-column>
         <el-table-column label="采购预算" prop="Budget" width="120" align="center" sortable="custom">
           <template #default="{ row }">
             ¥{{ row.Budget?.toFixed(2) }}
@@ -245,7 +252,7 @@ onMounted(() => {
         @current-change="currentChange"
         @size-change="sizeChange"
       />
-    </div>
+    </FaPageMain>
 
     <DialogContentEdit v-if="dialogContentEditOption.visible" v-model="dialogContentEditOption.visible" :data-id="dialogContentEditOption.dataId" @ok="getDataList()" />
     <DialogDetail v-if="dialogDetailOption.visible" v-model="dialogDetailOption.visible" :data-id="dialogDetailOption.dataId" />
