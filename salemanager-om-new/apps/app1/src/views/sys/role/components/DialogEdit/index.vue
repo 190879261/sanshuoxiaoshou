@@ -23,8 +23,9 @@ const visible = defineModel<boolean>({
 
 const loading = ref(false)
 const formRef = useTemplateRef<FormInstance>('formMain')
-const formData = ref<any>({
-})
+const formData = ref<any>({})
+
+const isSuperRole = computed(() => formData.value.IsSuper === true)
 
 function validateName(_rule: any, value: any, callback: any) {
   api.get('/api/SysRole/check/name', { params: { id: formData.value.Id, name: value } }) // , baseURL: '/mock/'
@@ -106,11 +107,14 @@ function onCancel() {
               <el-col :span="24">
                 <el-form-item label="标题" prop="Name">
                   <el-input v-model="formData.Name" type="text" size="large" clearable placeholder="请输入" />
+                  <el-tag v-if="isSuperRole" type="success" size="small" style="margin-left: 8px;">
+                    超级管理员
+                  </el-tag>
                 </el-form-item>
               </el-col>
               <el-col :span="24">
                 <el-form-item label="状态">
-                  <el-switch v-model="formData.Status" inline-prompt size="large" />
+                  <el-switch v-model="formData.Status" :disabled="isSuperRole" inline-prompt size="large" />
                 </el-form-item>
               </el-col>
               <el-col :span="24">

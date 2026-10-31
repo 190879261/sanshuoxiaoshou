@@ -11,6 +11,8 @@ public class SysRoleModuleGroupOutput
         this.HandlerList = new List<SysRoleHandlerGroupOutput>();
     }
 
+    public int ModuleOrderNo { get; set; }
+
     /// <summary>
     /// 模块名称
     /// </summary>
@@ -54,6 +56,10 @@ public class SysRoleHandlerGroupOutput
 /// </summary>
 public class SysRolePermitOutput
 {
+    public int ModuleOrderNo { get; set; }
+
+    public int HandlerOrderNo { get; set; }
+
     /// <summary>
     /// 模块名称
     /// </summary>

@@ -52,11 +52,17 @@ function getDataList() {
 // 删除
 function onDelete() {
   const ids: number[] = []
+  let hasSuper = false
   selectionDataList.value.forEach((item: any) => {
     ids.push(item.Id)
+    if (item.IsSuper) hasSuper = true
   })
   if (ids.length < 1) {
     useFaToast().warning('请先选择需要删除的数据！')
+    return
+  }
+  if (hasSuper) {
+    useFaToast().warning('超级管理员组不可删除')
     return
   }
   useFaModal().confirm({
@@ -82,10 +88,8 @@ const orderByColumnMap = new Map<string, string>()
 orderByColumnMap.set('UpdatedDate1', 'UpdatedDate')
 
 // 每行数据是否可选
-function dataItemSelectable() {
-  // row: any
-  // 禁用:false，启用：true
-  return true
+function dataItemSelectable(row: any) {
+  return !row.IsSuper
 }
 
 // --------编辑Dialog----------

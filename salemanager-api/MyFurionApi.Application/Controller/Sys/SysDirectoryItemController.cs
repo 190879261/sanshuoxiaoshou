@@ -3,6 +3,7 @@
 /// <summary>
 /// 字典项管理
 /// </summary>
+[PermissionHandler("系统设置", "字典项", "SysDirectoryItem", 0)]
 public class SysDirectoryItemController : BaseApiController
 {
     private readonly ILogger<SysDirectoryItemController> _logger;
@@ -112,4 +113,3 @@ public class SysDirectoryItemController : BaseApiController
         return newStatusText;
     }
 }
-

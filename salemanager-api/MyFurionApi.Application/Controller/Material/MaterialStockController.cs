@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS materialstock (
     /// 获取列表（自动同步原料管理最新数据）
     /// </summary>
     [HttpPost, Route("get/pagelist")]
+    [Permission("查看", "show")]
     public async Task<SqlSugarPagedList<MaterialStock>> GetPageList(MaterialStockPageInput req)
     {
         EnsureTableMigration();

@@ -10,13 +10,17 @@ public class AccountController : BaseApiController
 {
     private readonly ILogger<AccountController> _logger;
     private readonly SqlSugarRepository<SysUser> _userRepository;
+    private readonly SqlSugarRepository<SysRoleUser> _roleUserRepository;
+    private readonly SqlSugarRepository<SysRole> _roleRepository;
     private readonly IConfiguration _config;
     private readonly IEventPublisher _publisher;
 
-    public AccountController(ILogger<AccountController> logger, SqlSugarRepository<SysUser> userRepository, IConfiguration config, IEventPublisher publisher)
+    public AccountController(ILogger<AccountController> logger, SqlSugarRepository<SysUser> userRepository, SqlSugarRepository<SysRoleUser> roleUserRepository, SqlSugarRepository<SysRole> roleRepository, IConfiguration config, IEventPublisher publisher)
     {
         _logger = logger;
         _userRepository = userRepository;
+        _roleUserRepository = roleUserRepository;
+        _roleRepository = roleRepository;
         _config = config;
         _publisher = publisher;
     }
@@ -318,11 +322,21 @@ public class AccountController : BaseApiController
     /// <returns></returns>
     string GenerateToken(SysUser userInfo)
     {
+        var isSuper = userInfo.IsSuper;
+        if (!isSuper)
+        {
+            var superRoleIds = _roleRepository.Where(r => r.IsSuper).Select(r => r.Id).ToList();
+            if (superRoleIds.Count > 0)
+            {
+                isSuper = _roleUserRepository.Any(ru => ru.UserId == userInfo.Id && superRoleIds.Contains(ru.RoleId));
+            }
+        }
+
         return JWTEncryption.Encrypt(new Dictionary<string, object>()
         {
             { ClaimConst.UserId, userInfo.Id },
             { ClaimConst.UserName, userInfo.UserName },
-            { ClaimConst.IsSuperAdmin, userInfo.IsSuper },
+            { ClaimConst.IsSuperAdmin, isSuper },
             { ClaimConst.Account, userInfo.CellPhone },
         });
     }

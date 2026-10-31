@@ -95,32 +95,43 @@ public class SysRoleService : ISysRoleService, ITransient
                 .Where(sp => !sp.IsDeleted)
                 .Select((sp, sh, sm, srp) => new Dto.SysRolePermitOutput
                 {
+                    ModuleOrderNo = sm.OrderNo,
+                    HandlerOrderNo = sh.OrderNo,
                     ModuleName = sm.ModuleName,
                     HandlerName = sh.HandlerName,
                     PermitId = sp.Id,
                     PermitName = sp.PermitName,
                     AliasName = sp.AliasName,
-                    OrderNo = sh.OrderNo,
+                    OrderNo = sp.Id,
                     IsChecked = SqlFunc.IIF(SqlSugar.SqlFunc.IsNull(srp.PermitId, 0) == 0, false, true)
                 })
                 .ToListAsync();
+
+        dbData = dbData
+            .OrderBy(p => p.ModuleOrderNo)
+            .ThenBy(p => p.HandlerOrderNo)
+            .ThenBy(p => p.OrderNo)
+            .ToList();
 
         var moduleGroup = dbData.GroupBy(p => p.ModuleName).ToList();
         var resultList = new List<Dto.SysRoleModuleGroupOutput>();
 
         foreach (var module in moduleGroup)
         {
-            var moduleModel = new Dto.SysRoleModuleGroupOutput(module.Key);
+            var firstItem = module.First();
+            var moduleModel = new Dto.SysRoleModuleGroupOutput(module.Key) { ModuleOrderNo = firstItem.ModuleOrderNo };
             var handlerGroup = dbData.Where(o => o.ModuleName == module.Key).ToList().GroupBy(o => o.HandlerName).ToList();
 
-            foreach (var handler in handlerGroup)
+            foreach (var handler in handlerGroup.OrderBy(h => h.First().HandlerOrderNo))
             {
-                var handlerModel = new Dto.SysRoleHandlerGroupOutput(handler.Key);
-                handlerModel.PermitList = handler.OrderByDescending(p => p.OrderNo).ToList();
+                var handlerModel = new Dto.SysRoleHandlerGroupOutput(handler.Key) { OrderNo = handler.First().HandlerOrderNo };
+                handlerModel.PermitList = handler.OrderBy(p => p.OrderNo).ToList();
                 moduleModel.HandlerList.Add(handlerModel);
             }
             resultList.Add(moduleModel);
         }
+
+        resultList = resultList.OrderBy(m => m.ModuleOrderNo).ToList();
 
         return resultList;
     }
