@@ -3,7 +3,7 @@ namespace MyFurionApi.Application.Controller;
 /// <summary>
 /// 采购申请
 /// </summary>
-[PermissionHandler("采购管理", "采购申请", "PurchaseRequest", 0)]
+[PermissionHandler("OA办公", "采购申请", "PurchaseRequest", 0)]
 public class PurchaseRequestController : BaseApiController
 {
     private readonly ILogger<PurchaseRequestController> _logger;

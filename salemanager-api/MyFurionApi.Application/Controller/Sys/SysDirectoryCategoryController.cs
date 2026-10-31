@@ -3,7 +3,7 @@
 /// <summary>
 /// 字典分类管理
 /// </summary>
-//[PermissionHandler("系统设置", "字典管理", "SysDirectoryCategory", 0)]
+[PermissionHandler("系统中心", "字典管理", "SysDirectoryCategory", 0)]
 public class SysDirectoryCategoryController : BaseApiController
 {
     private readonly ILogger<SysDirectoryCategoryController> _logger;

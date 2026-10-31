@@ -3,7 +3,7 @@
 /// <summary>
 /// 客户信息
 /// </summary>
-[PermissionHandler("客户管理", "客户信息", "CustomerInfo", 0)]
+[PermissionHandler("ERP", "客户信息", "CustomerInfo", 0)]
 public class CustomerInfoController : BaseApiController
 {
     private readonly ILogger<CustomerInfoController> _logger;

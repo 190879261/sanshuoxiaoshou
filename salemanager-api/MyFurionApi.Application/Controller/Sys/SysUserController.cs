@@ -4,7 +4,7 @@ namespace MyFurionApi.Application.Controller;
 /// <summary>
 /// 系统用户
 /// </summary>
-[PermissionHandler("系统设置", "用户管理", "SysUser", 0)]
+[PermissionHandler("系统中心", "用户管理", "SysUser", 0)]
 public class SysUserController : BaseApiController
 {
     private readonly ILogger<SysUserController> _logger;

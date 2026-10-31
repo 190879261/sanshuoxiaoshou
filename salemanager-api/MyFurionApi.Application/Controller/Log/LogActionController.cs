@@ -3,7 +3,7 @@
 /// <summary>
 /// 操作日志
 /// </summary>
-[PermissionHandler("审计日志", "操作日志", "LogAction", 10)]
+[PermissionHandler("系统中心", "操作日志", "LogAction", 0)]
 public class LogActionController : BaseApiController
 {
     private readonly ILogger<LogActionController> _logger;
@@ -48,4 +48,3 @@ public class LogActionController : BaseApiController
         return "删除成功";
     }
 }
-

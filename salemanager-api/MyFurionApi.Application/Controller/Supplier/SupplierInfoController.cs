@@ -3,7 +3,7 @@
 /// <summary>
 /// 供应商信息
 /// </summary>
-[PermissionHandler("供应商管理", "供应商信息", "SupplierInfo", 0)]
+[PermissionHandler("ERP", "供应商信息", "SupplierInfo", 0)]
 public class SupplierInfoController : BaseApiController
 {
     private readonly ILogger<SupplierInfoController> _logger;
@@ -202,4 +202,3 @@ public class SupplierInfoController : BaseApiController
 
     #endregion
 }
-

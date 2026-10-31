@@ -3,7 +3,7 @@
 /// <summary>
 /// 字典项管理
 /// </summary>
-[PermissionHandler("系统设置", "字典项", "SysDirectoryItem", 0)]
+// 已改用 SysDirectoryCategory 作为字典管理的权限入口，此控制器内部的接口权限由 SysDirectoryCategory 控制
 public class SysDirectoryItemController : BaseApiController
 {
     private readonly ILogger<SysDirectoryItemController> _logger;

@@ -6,7 +6,7 @@ namespace MyFurionApi.Application.Controller;
 /// <summary>
 /// 预销售单
 /// </summary>
-[PermissionHandler("销售管理", "预销售", "OrderSalePre", 0)]
+[PermissionHandler("ERP", "预销售", "OrderSalePre", 0)]
 public class OrderSalePreController : BaseApiController
 {
     private readonly SqlSugarRepository<OrderSale> _orderSaleRepository;

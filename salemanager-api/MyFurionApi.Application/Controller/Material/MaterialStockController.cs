@@ -3,7 +3,7 @@ namespace MyFurionApi.Application.Controller;
 /// <summary>
 /// 原料库存
 /// </summary>
-[PermissionHandler("原料管理", "原料库存", "MaterialStock", 0)]
+[PermissionHandler("AP", "原料库存", "MaterialStock", 0)]
 public class MaterialStockController : BaseApiController
 {
     private readonly SqlSugarRepository<MaterialStock> _stockRepository;

@@ -5,7 +5,7 @@ namespace MyFurionApi.Application.Controller;
 /// <summary>
 /// 产品信息
 /// </summary>
-[PermissionHandler("产品管理", "产品信息", "ProductInfo", 0)]
+[PermissionHandler("ERP", "产品信息", "ProductInfo", 0)]
 public class ProductInfoController : BaseApiController
 {
     private readonly ILogger<ProductInfoController> _logger;
@@ -247,4 +247,3 @@ public class ProductInfoController : BaseApiController
 
     #endregion
 }
-

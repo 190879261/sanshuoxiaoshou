@@ -3,7 +3,7 @@
 /// <summary>
 /// 原料信息
 /// </summary>
-[PermissionHandler("原料管理", "原料信息", "MaterialInfo", 0)]
+[PermissionHandler("OA办公", "原料管理", "MaterialInfo", 0)]
 public class MaterialInfoController : BaseApiController
 {
     private readonly ILogger<MaterialInfoController> _logger;

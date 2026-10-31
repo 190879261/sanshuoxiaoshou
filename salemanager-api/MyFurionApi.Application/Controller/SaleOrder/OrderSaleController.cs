@@ -5,7 +5,7 @@ namespace MyFurionApi.Application.Controller;
 /// <summary>
 /// 销售单
 /// </summary>
-[PermissionHandler("销售管理", "销售单", "OrderSale", 0)]
+[PermissionHandler("ERP", "销售单", "OrderSale", 0)]
 public class OrderSaleController : BaseApiController
 {
     private readonly ILogger<OrderSaleController> _logger;
