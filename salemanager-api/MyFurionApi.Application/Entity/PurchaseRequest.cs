@@ -25,6 +25,12 @@ public class PurchaseRequest : BaseEntityStandard
     public string RawCategory { get; set; }
 
     /// <summary>
+    /// 原料编号
+    /// </summary>
+    [FsColumn(50)]
+    public string RawCode { get; set; }
+
+    /// <summary>
     /// 型号规格
     /// </summary>
     [FsColumn(200)]
@@ -35,6 +41,18 @@ public class PurchaseRequest : BaseEntityStandard
     /// </summary>
     [FsColumn()]
     public decimal Quantity { get; set; }
+
+    /// <summary>
+    /// 单位
+    /// </summary>
+    [FsColumn(50)]
+    public string Unit { get; set; }
+
+    /// <summary>
+    /// 关联原料Id（可选，用于自动匹配库存）
+    /// </summary>
+    [FsColumn()]
+    public int? MaterialInfoId { get; set; }
 
     /// <summary>
     /// 采购预算（元）

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import dayjs from 'dayjs'
 import api from '@/api'
 import { TreeEleProps } from '@/utils/const'
 import DialogDetail from './components/DialogDetail/index.vue'
@@ -165,9 +164,14 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="单位" prop="Unit" width="100" align="center" />
             <el-table-column label="品牌" prop="Brand" min-width="110" align="center" show-overflow-tooltip />
-            <el-table-column label="金额" prop="PurchasePrice" width="120" header-align="center" align="right" sortable="custom">
+            <el-table-column label="进货价" prop="PurchasePrice" width="110" header-align="center" align="right" sortable="custom">
               <template #default="{ row }">
                 ¥{{ row.PurchasePrice?.toFixed(2) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="金额" width="120" header-align="center" align="right" sortable="custom">
+              <template #default="{ row }">
+                ¥{{ ((row.Quantity ?? 0) * (row.PurchasePrice ?? 0)).toFixed(2) }}
               </template>
             </el-table-column>
             <el-table-column label="状态" prop="Status" width="100" align="center" sortable="custom">

@@ -103,7 +103,7 @@ public class MaterialStockController : BaseApiController
         }
 
         var materialIds = allMaterials.Select(m => m.Id).ToHashSet();
-        var deletedStocks = stockData.Where(s => !materialIds.Contains(s.MaterialInfoId) && !s.IsDeleted);
+        var deletedStocks = stockData.Where(s => s.MaterialInfoId > 0 && !materialIds.Contains(s.MaterialInfoId) && !s.IsDeleted);
         foreach (var ds in deletedStocks)
         {
             updateSql.Add($@"UPDATE materialstock SET
@@ -127,7 +127,8 @@ public class MaterialStockController : BaseApiController
     /// <summary>
     /// 建表 + 从原料管理同步库存数据（一次性初始化接口）
     /// </summary>
-    [HttpGet, Route("init/create-table-and-sync"), AllowAnonymous]
+    [HttpGet, Route("init/create-table-and-sync")]
+    [Permission("初始化", "init")]
     public async Task<string> InitCreateTableAndSync()
     {
         var createSql = @"
@@ -186,6 +187,7 @@ CREATE TABLE IF NOT EXISTS materialstock (
     /// 获取详情（自动同步原料管理最新数据）
     /// </summary>
     [HttpGet, Route("get/info")]
+    [Permission("详情", "info")]
     public async Task<MaterialStock> GetInfo(int id)
     {
         EnsureTableMigration();

@@ -8,7 +8,7 @@ const props = withDefaults(
     dataId: number
   }>(),
   {
-    width: '55%',
+    width: '65%',
     dataId: 0,
   },
 )
@@ -19,6 +19,8 @@ const visible = defineModel<boolean>({
 
 const loading = ref(false)
 const formData = ref<any>({})
+const purchaseList = ref<any[]>([])
+const purchaseLoading = ref(false)
 
 function getDataInfo() {
   loading.value = true
@@ -26,7 +28,28 @@ function getDataInfo() {
     loading.value = false
     if (res.Succeeded) {
       formData.value = res.Data
+      loadPurchaseList()
     }
+  })
+}
+
+function loadPurchaseList() {
+  purchaseLoading.value = true
+  const body: any = {}
+  if (formData.value.MaterialInfoId && formData.value.MaterialInfoId > 0) {
+    body.MaterialInfoId = formData.value.MaterialInfoId
+  }
+  else {
+    body.Name = formData.value.Name
+    body.Spec = formData.value.Spec
+  }
+  api.post('api/PurchaseRequest/get/listbymaterial', body).then((res: any) => {
+    purchaseLoading.value = false
+    if (res.Succeeded) {
+      purchaseList.value = res.Data || []
+    }
+  }).catch(() => {
+    purchaseLoading.value = false
   })
 }
 
@@ -81,15 +104,20 @@ onMounted(() => {
               </el-form-item>
             </el-col>
             <el-col :span="8">
+              <el-form-item label="进货价">
+                <span>¥{{ formData.PurchasePrice?.toFixed(2) }}</span>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
               <el-form-item label="状态">
                 <el-tag :type="formData.Status ? 'success' : 'info'">
                   {{ formData.Status ? '启用' : '禁用' }}
                 </el-tag>
               </el-form-item>
             </el-col>
-            <el-col :span="12">
+            <el-col :span="8">
               <el-form-item label="金额">
-                <span>¥{{ formData.PurchasePrice?.toFixed(2) }}</span>
+                <span class="font-bold text-orange-500">¥{{ ((formData.Quantity ?? 0) * (formData.PurchasePrice ?? 0)).toFixed(2) }}</span>
               </el-form-item>
             </el-col>
             <el-col :span="24">
@@ -119,6 +147,32 @@ onMounted(() => {
             </el-col>
           </el-row>
         </el-form>
+
+        <el-divider content-position="left">
+          关联采购申请记录
+        </el-divider>
+
+        <el-table v-loading="purchaseLoading" :data="purchaseList" stripe border height="280">
+          <el-table-column label="申请编号" prop="Code" min-width="140" align="center" show-overflow-tooltip />
+          <el-table-column label="标题" prop="Title" min-width="160" align="center" show-overflow-tooltip />
+          <el-table-column label="型号规格" prop="Spec" width="120" align="center" show-overflow-tooltip />
+          <el-table-column label="采购数量" prop="Quantity" width="100" align="center">
+            <template #default="{ row }">
+              {{ row.Quantity?.toFixed(2) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="单位" prop="Unit" width="70" align="center" />
+          <el-table-column label="供应商" prop="SupplierName" min-width="130" align="center" show-overflow-tooltip />
+          <el-table-column label="申请人" prop="ApplicantName" width="90" align="center" />
+          <el-table-column label="审批时间" prop="ApproveTime" width="130" align="center">
+            <template #default="{ row }">
+              {{ row.ApproveTime ? dayjs(row.ApproveTime).format('YYYY-MM-DD HH:mm') : '' }}
+            </template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="暂无关联的采购申请记录" :image-size="70" />
+          </template>
+        </el-table>
       </template>
       <template #footer>
         <ElButton size="large" @click="onCancel">

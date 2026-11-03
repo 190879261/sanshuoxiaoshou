@@ -1,9 +1,9 @@
-﻿namespace MyFurionApi.Application.Controller;
+﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
 
 /// <summary>
 /// 产品分类
 /// </summary>
-//[PermissionHandler("产品分类", "树", "ProductCategory", 20)]
+[PermissionHandler("ERP", "产品分类", "ProductCategory", 0)]
 public class ProductCategoryController : BaseApiController
 {
     private readonly ILogger<ProductCategoryController> _logger;

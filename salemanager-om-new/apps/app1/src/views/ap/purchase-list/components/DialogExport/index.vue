@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import api from '@/api'
+import api, { downloadFile } from '@/api'
 
 const props = withDefaults(
   defineProps<{
@@ -39,10 +39,11 @@ function onConfirm() {
     ids: props.selectedIds,
   }
 
-  api.post('/api/PurchaseRequest/export', postData).then((res: any) => {
+  api.post('/api/PurchaseRequest/export', postData).then(async (res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      window.open(res.Data)
+      const fileName = `采购列表.${formData.value.Format}`
+      await downloadFile(res.Data, fileName)
       onCancel()
     }
     else {

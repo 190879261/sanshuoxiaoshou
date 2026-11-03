@@ -136,3 +136,38 @@ api.interceptors.response.use(
 )
 
 export default api
+
+export async function downloadFile(url: string, fileName: string) {
+  const appAccountStore = useAppAccountStore()
+  const token = appAccountStore.token
+
+  const response = await fetch(url, {
+    headers: {
+      [tokenHeadName]: `Bearer ${token}`,
+    },
+  })
+
+  if (!response.ok) {
+    throw new Error(`下载失败: ${response.status}`)
+  }
+
+  const blob = await response.blob()
+  const blobUrl = URL.createObjectURL(blob)
+
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+
+  URL.revokeObjectURL(blobUrl)
+}
+
+export function getFileNameFromContentDisposition(contentDisposition: string): string {
+  const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
+  if (match && match[1]) {
+    return match[1].replace(/['"]/g, '')
+  }
+  return 'download'
+}

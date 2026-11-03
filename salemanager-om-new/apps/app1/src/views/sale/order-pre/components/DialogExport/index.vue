@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import api from '@/api'
-// import { getEnumOptions } from '@/utils/common'
-// import dayjs from '@/utils/dayjs'
 
 const props = withDefaults(
   defineProps<{
@@ -13,14 +11,8 @@ const props = withDefaults(
   {
     title: '导出配置',
     width: '18%',
-    // search: {},
-    // defaultCheckValue: 0,
   },
 )
-
-// const emits = defineEmits<{
-//   ok: [data: any]
-// }>()
 
 const visible = defineModel<boolean>({
   default: false,
@@ -34,10 +26,6 @@ const formData = ref({
   ShowPrice: false,
   Title: props.obj.Name,
   Remark: props.obj.Remark,
-})
-
-onMounted(() => {
-  // 1
 })
 
 function onCancel() {
@@ -61,7 +49,7 @@ function onConfirm() {
       useFaToast().error(res.Data)
     }
   }).finally(() => {
-    close ()
+    close()
   })
 }
 </script>

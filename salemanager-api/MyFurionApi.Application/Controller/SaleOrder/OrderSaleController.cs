@@ -1,4 +1,4 @@
-﻿using ClosedXML.Excel;
+﻿﻿﻿﻿﻿﻿using ClosedXML.Excel;
 
 namespace MyFurionApi.Application.Controller;
 
@@ -61,7 +61,7 @@ public class OrderSaleController : BaseApiController
     /// </summary>
     /// <param name="id"></param>
     /// <returns></returns>
-    [HttpGet, Route("get/info")]
+    [HttpGet, Route("get/info"), Permission("详情", "info")]
     public async Task<OrderSale> GetInfo(int id)
     {
         UnifyContext.Fill(new
@@ -104,7 +104,7 @@ public class OrderSaleController : BaseApiController
     /// </summary>
     /// <param name="id"></param>
     /// <returns></returns>
-    [HttpGet, Route("switch/status")]
+    [HttpGet, Route("switch/status"), Permission("切换状态", "switch-status")]
     public async Task<string> ChangeStatus(int id)
     {
         var model = await _orderSaleRepository.FirstOrDefaultAsync(x => x.Id == id) ?? throw Oops.Bah("数据不存在");
@@ -129,11 +129,186 @@ public class OrderSaleController : BaseApiController
         return newStatusText;
     }
 
+    #region 导出
+
     /// <summary>
     /// 导出销售单
     /// </summary>
-    [Permission("导出销售单", "export")]
-    public void Export() { }
+    [HttpPost, Route("export"), Permission("导出", "export")]
+    public async Task<string> Export([FromServices] IExportService exportService, OrderSalePreExportOptionInput req)
+    {
+        OrderSale model = await _orderSaleRepository.FirstOrDefaultAsync(x => x.Id == req.Id) ?? throw Oops.Bah("数据不存在，无法导出");
+        model.Name = req.Title ?? model.Name;
+        model.Remark = req.Remark;
+        if (model.Remark.IsNotNull()) model.Remark = "备注：" + model.Remark;
+        if (model.ItemList == null || model.ItemList.Count == 0) throw Oops.Bah("数据项为空，无法导出");
+        for (int i = 0; i < model.ItemList.Count; i++)
+        {
+            model.ItemList[i].Index = i + 1;
+
+            for (int j = 0; j < model.ItemList[i].ItemList.Count; j++)
+            {
+                model.ItemList[i].ItemList[j].Index = j + 1;
+            }
+        }
+
+        return await exportService.Export("导出模板.xlsx", $"OrderSale-{DateTime.Now.ToFileTime()}", req.Format, workbook =>
+        {
+            var ws = workbook.Worksheet(1);
+            ws.Cell(1, 1).Value = model.Name;
+
+            int colIndex = 1;
+            int colSerial = colIndex++;
+            int colName = colIndex++;
+
+            int colBrand = 0;
+            if (req.ShowBrand)
+            {
+                colBrand = colIndex++;
+            }
+
+            int colSpec = 0;
+            if (req.ShowSpec)
+            {
+                colSpec = colIndex++;
+            }
+
+            int colTechParam = colIndex++;
+            int colUnit = colIndex++;
+            int colAmount = colIndex++;
+
+            int colPrice = 0;
+            int colValue = 0;
+            if (req.ShowPrice)
+            {
+                colPrice = colIndex++;
+                colValue = colIndex++;
+            }
+
+            int lastColumn = colIndex - 1;
+
+            ws.Cell(2, colSerial).Value = "序号";
+            ws.Column(colSerial).Width = 14;
+
+            ws.Cell(2, colName).Value = "设备名称";
+            ws.Column(colName).Width = 25;
+
+            if (req.ShowBrand)
+            {
+                ws.Cell(2, colBrand).Value = "品牌";
+                ws.Column(colBrand).Width = 16;
+            }
+
+            if (req.ShowSpec)
+            {
+                ws.Cell(2, colSpec).Value = "规格型号";
+                ws.Column(colSpec).Width = 18;
+            }
+
+            ws.Cell(2, colTechParam).Value = "技术参数";
+            ws.Column(colTechParam).Width = 54;
+
+            ws.Cell(2, colUnit).Value = "单位";
+            exportService.SetCellStyle(ws.Cell(2, colUnit), horizontal: XLAlignmentHorizontalValues.Center, fontSize: 14, bold: true);
+
+            ws.Cell(2, colAmount).Value = "数量";
+            exportService.SetCellStyle(ws.Cell(2, colAmount), horizontal: XLAlignmentHorizontalValues.Center, fontSize: 14, bold: true);
+
+            if (req.ShowPrice)
+            {
+                ws.Cell(2, colPrice).Value = "单价";
+                exportService.SetCellStyle(ws.Cell(2, colPrice), horizontal: XLAlignmentHorizontalValues.Center, fontSize: 14, bold: true);
+
+                ws.Cell(2, colValue).Value = "金额";
+                exportService.SetCellStyle(ws.Cell(2, colValue), horizontal: XLAlignmentHorizontalValues.Center, fontSize: 14, bold: true);
+            }
+
+            ws.Range(firstCellRow: 1, firstCellColumn: 1, lastCellRow: 1, lastCellColumn: lastColumn).Merge();
+
+            var rowIndex = 3;
+            foreach (var product in model.ItemList)
+            {
+                ws.Cell(rowIndex, colSerial).Value = $"{product.IndexChineseText}、{product.Name}";
+                var categoryMergeCell = ws.Range(firstCellRow: rowIndex, firstCellColumn: 1, lastCellRow: rowIndex, lastCellColumn: lastColumn).Merge();
+                exportService.SetCellStyle(cell: categoryMergeCell, horizontal: XLAlignmentHorizontalValues.Left, fontSize: 14, bold: true);
+                ws.Row(rowIndex).Height = exportService.GetRowHeightByLength(product.Name);
+
+                rowIndex++;
+                foreach (var item in product.ItemList)
+                {
+                    ws.Cell(rowIndex, colSerial).Value = $"{item.Index}、";
+                    exportService.SetCellStyle(ws.Cell(rowIndex, colSerial));
+
+                    ws.Cell(rowIndex, colName).Value = item.Name;
+                    exportService.SetCellStyle(ws.Cell(rowIndex, colName));
+
+                    if (req.ShowBrand)
+                    {
+                        ws.Cell(rowIndex, colBrand).Value = item.Brand;
+                        exportService.SetCellStyle(ws.Cell(rowIndex, colBrand));
+                    }
+
+                    if (req.ShowSpec)
+                    {
+                        ws.Cell(rowIndex, colSpec).Value = item.Spec;
+                        exportService.SetCellStyle(ws.Cell(rowIndex, colSpec));
+                    }
+
+                    ws.Cell(rowIndex, colTechParam).Value = item.TechParam;
+                    exportService.SetCellStyle(ws.Cell(rowIndex, colTechParam), wapText: true);
+
+                    ws.Cell(rowIndex, colUnit).Value = item.Unit;
+                    exportService.SetCellStyle(ws.Cell(rowIndex, colUnit));
+
+                    ws.Cell(rowIndex, colAmount).Value = item.Amount;
+                    exportService.SetCellStyle(ws.Cell(rowIndex, colAmount));
+
+                    if (req.ShowPrice)
+                    {
+                        ws.Cell(rowIndex, colPrice).Value = item.Price.FormatMoney();
+                        exportService.SetCellStyle(ws.Cell(rowIndex, colPrice));
+
+                        ws.Cell(rowIndex, colValue).Value = item.Value.FormatMoney();
+                        exportService.SetCellStyle(ws.Cell(rowIndex, colValue));
+                    }
+
+                    ws.Row(rowIndex).Height = exportService.GetRowHeightByLength(item.TechParam, extraPerChar: 0.6);
+                    rowIndex++;
+                }
+            }
+
+            if (req.ShowPrice)
+            {
+                var price1 = $"金额：{model.TotalPrice.FormatMoney()}  ";
+                if (model.TaxRate > 0)
+                {
+                    price1 += $"  税率：{model.TaxRate}  税额：{model.TaxValue.FormatMoney()}  含税金额：{model.IncludedTaxValue.FormatMoney()}  ";
+                }
+                ws.Cell(rowIndex, 1).Value = price1;
+                var cellPrice1 = ws.Range(firstCellRow: rowIndex, firstCellColumn: 1, lastCellRow: rowIndex, lastCellColumn: lastColumn).Merge();
+                exportService.SetCellStyle(cell: cellPrice1, fontSize: 12, bold: false, horizontal: XLAlignmentHorizontalValues.Right);
+                ws.Row(rowIndex).Height = 30;
+                rowIndex++;
+
+                var price2Chinese = CommonHelper.MoneyToChinese(model.OrderPrice);
+                ws.Cell(rowIndex, 1).Value = $"合计金额： 小写： ￥{model.OrderPrice.FormatMoney()}    大写：{price2Chinese}  ";
+                var cellPrice2 = ws.Range(firstCellRow: rowIndex, firstCellColumn: 1, lastCellRow: rowIndex, lastCellColumn: lastColumn).Merge();
+                exportService.SetCellStyle(cell: cellPrice2, fontSize: 16, bold: true, horizontal: XLAlignmentHorizontalValues.Right);
+                ws.Row(rowIndex).Height = 40;
+                rowIndex++;
+            }
+
+            if (model.Remark.IsNotNull())
+            {
+                ws.Cell(rowIndex, 1).Value = model.Remark;
+                var cell = ws.Range(firstCellRow: rowIndex, firstCellColumn: 1, lastCellRow: rowIndex, lastCellColumn: lastColumn).Merge();
+                exportService.SetCellStyle(cell: cell, horizontal: XLAlignmentHorizontalValues.Left, vertical: XLAlignmentVerticalValues.Center, fontSize: 11, wapText: true, bold: true);
+                ws.Row(rowIndex).Height = exportService.GetRowHeightByLength(model.Remark, 28, 50, 0.7);
+            }
+        });
+    }
+
+    #endregion
 
     #region
 

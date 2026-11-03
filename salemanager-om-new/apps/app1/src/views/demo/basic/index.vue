@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import api from '@/api'
+import api, { downloadFile } from '@/api'
 import router from '@/router'
 import { getEnumOptions } from '@/utils/common'
 import { DatePickShortcuts } from '@/utils/const'
@@ -164,16 +164,17 @@ function onExport(command: string) {
     text: '文件生成中...',
   })
   const url = `/api/Contract/export?format=${command}`
-  api.post(url, pageQuery.value).then((res: any) => {
+  api.post(url, pageQuery.value).then(async (res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      window.open(res.Data)
+      const fileName = `合同列表.${command}`
+      await downloadFile(res.Data, fileName)
     }
     else {
       useFaToast().error(res.Data)
     }
   }).finally(() => {
-    close ()
+    close()
   })
 }
 </script>

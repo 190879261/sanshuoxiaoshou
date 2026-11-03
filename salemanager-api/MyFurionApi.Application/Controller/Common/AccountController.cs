@@ -1,4 +1,4 @@
-﻿using Furion.DataEncryption.Extensions;
+﻿﻿﻿﻿﻿﻿using Furion.DataEncryption.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MyFurionApi.Application.Controller;
@@ -29,7 +29,8 @@ public class AccountController : BaseApiController
     /// 添加测试用户
     /// </summary>
     /// <returns></returns>
-    [HttpGet, AllowAnonymous]
+    [HttpGet]
+    [Permission("初始化测试数据", "init-data")]
     public string InitData()
     {
         var userEntity = new SysUser()
@@ -108,6 +109,7 @@ public class AccountController : BaseApiController
     /// </summary>
     /// <returns></returns>
     [HttpGet, Route("test/error")]
+    [Permission("测试错误", "test-error")]
     public string TestError(string ss)
     {
         //if (ss.IsNull())

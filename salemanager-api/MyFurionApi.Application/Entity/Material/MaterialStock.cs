@@ -83,4 +83,10 @@ public class MaterialStock : BaseEntityStandard
     /// </summary>
     [FsColumn(500)]
     public string Remark { get; set; }
+
+    /// <summary>
+    /// 库存总金额（数量 × 进货价）
+    /// </summary>
+    [FsColumn(true)]
+    public decimal TotalAmount => Math.Round(Quantity * PurchasePrice, 2);
 }

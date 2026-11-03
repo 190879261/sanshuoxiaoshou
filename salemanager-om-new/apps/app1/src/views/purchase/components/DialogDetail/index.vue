@@ -68,6 +68,11 @@ onMounted(() => {
               </el-form-item>
             </el-col>
             <el-col :span="12">
+              <el-form-item label="原料编号">
+                <span>{{ formData.RawCode }}</span>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
               <el-form-item label="型号规格">
                 <span>{{ formData.Spec }}</span>
               </el-form-item>
@@ -75,6 +80,11 @@ onMounted(() => {
             <el-col :span="12">
               <el-form-item label="采购数量">
                 <span>{{ formData.Quantity?.toFixed(2) }}</span>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="单位">
+                <span>{{ formData.Unit }}</span>
               </el-form-item>
             </el-col>
             <el-col :span="12">

@@ -1,9 +1,9 @@
-﻿namespace MyFurionApi.Application.Controller;
+﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
 
 /// <summary>
 /// 供应商分类
 /// </summary>
-//[PermissionHandler("客户分类", "树", "SupplierCategory", 20)]
+[PermissionHandler("ERP", "供应商分类", "SupplierCategory", 0)]
 public class SupplierCategoryController : BaseApiController
 {
     private readonly ILogger<SupplierCategoryController> _logger;

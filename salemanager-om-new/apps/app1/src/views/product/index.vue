@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 // import dayjs from '@/utils/dayjs'
-import api from '@/api'
+import api, { downloadFile } from '@/api'
 import router from '@/router'
 import { DatePickShortcuts, TreeEleProps } from '@/utils/const'
 import DialogContentEdit from './components/DialogContentEdit/index.vue'
@@ -231,16 +231,17 @@ function onExport(command: string, row: any) {
     text: '文件生成中...',
   })
   const url = `/api/ProductInfo/export?format=${command}&id=${row.Id}`
-  api.get(url).then((res: any) => {
+  api.get(url).then(async (res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      window.open(res.Data)
+      const fileName = `${row.Name || '产品信息'}.${command}`
+      await downloadFile(res.Data, fileName)
     }
     else {
       useFaToast().error(res.Data)
     }
   }).finally(() => {
-    close ()
+    close()
   })
 }
 // 刷新树数据

@@ -1,9 +1,9 @@
-﻿namespace MyFurionApi.Application.Controller;
+﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
 
 /// <summary>
 /// 原料分类
 /// </summary>
-//[PermissionHandler("原料分类", "树", "MaterialCategory", 20)]
+[PermissionHandler("OA办公", "原料分类", "MaterialCategory", 0)]
 public class MaterialCategoryController : BaseApiController
 {
     private readonly ILogger<MaterialCategoryController> _logger;

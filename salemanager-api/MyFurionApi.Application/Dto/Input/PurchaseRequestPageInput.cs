@@ -18,6 +18,23 @@ public class PurchaseRequestPageInput : BasePageQueryModel<PurchaseRequest>
     public string Title { get; set; }
 
     /// <summary>
+    /// 原料分类（字符串，前端传 CategoryId 时后端会转换为分类名列表过滤）
+    /// </summary>
+    [PageQuery(PageQueryOperatorType.CharIndex)]
+    public string RawCategory { get; set; }
+
+    /// <summary>
+    /// 原料编号
+    /// </summary>
+    [PageQuery(PageQueryOperatorType.Like)]
+    public string RawCode { get; set; }
+
+    /// <summary>
+    /// 分类树选中的 CategoryId（用于层级匹配子分类）
+    /// </summary>
+    public int CategoryId { get; set; }
+
+    /// <summary>
     /// 供应商Id
     /// </summary>
     [PageQuery(PageQueryOperatorType.IntEqualWhenGreaterZero)]

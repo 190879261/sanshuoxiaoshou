@@ -1,4 +1,4 @@
-﻿using Furion.HttpRemote;
+﻿﻿using Furion.HttpRemote;
 using ClosedXML.Excel;
 
 namespace MyFurionApi.Application;
@@ -99,13 +99,28 @@ public class ExportService : IExportService, ITransient
         var newFileIOPath = Path.Combine(webRootPath, newFileRelative);
         if (File.Exists(newFileIOPath)) File.Delete(newFileIOPath);
 
+        var projectTempPath = Path.Combine(webRootPath, "temp");
+        if (!Directory.Exists(projectTempPath)) Directory.CreateDirectory(projectTempPath);
+
         #endregion
 
-        //具体调用的类来操作
-        using (var workbook = new XLWorkbook(templatePath))
+        var originalTemp = Environment.GetEnvironmentVariable("TEMP");
+        var originalTmp = Environment.GetEnvironmentVariable("TMP");
+        Environment.SetEnvironmentVariable("TEMP", projectTempPath);
+        Environment.SetEnvironmentVariable("TMP", projectTempPath);
+
+        try
         {
-            fillData(workbook);
-            workbook.SaveAs(newFileIOPath);
+            using (var workbook = new XLWorkbook(templatePath))
+            {
+                fillData(workbook);
+                workbook.SaveAs(newFileIOPath);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TEMP", originalTemp);
+            Environment.SetEnvironmentVariable("TMP", originalTmp);
         }
 
 

@@ -34,6 +34,7 @@ const purchaseMethodOptions = [
 ]
 
 const supplierList = ref<any[]>([])
+const materialInfoList = ref<any[]>([])
 
 const rules = ref<FormRules>({
   Title: [
@@ -43,9 +44,7 @@ const rules = ref<FormRules>({
   RawCategory: [
     { required: true, message: '请输入原料分类', trigger: 'blur' },
   ],
-  Spec: [
-    { required: true, message: '请输入型号规格', trigger: 'blur' },
-  ],
+  Spec: [],
   Quantity: [
     { required: true, message: '请输入采购数量', trigger: 'blur' },
   ],
@@ -66,6 +65,16 @@ function getSupplierList() {
   }).then((res: any) => {
     if (res.Succeeded) {
       supplierList.value = res.Data.Items || []
+    }
+  })
+}
+
+function getMaterialInfoList() {
+  api.post('api/MaterialInfo/get/pagelist', {
+    PageInfo: { PageIndex: 1, PageSize: 1000 },
+  }).then((res: any) => {
+    if (res.Succeeded) {
+      materialInfoList.value = res.Data.Items || []
     }
   })
 }
@@ -95,6 +104,16 @@ const onSubmit = useDebounceFn(() => {
         const supplier = supplierList.value.find(item => item.Id === postData.SupplierId)
         if (supplier) postData.SupplierName = supplier.Name
       }
+      if (postData.MaterialInfoId) {
+        const mat = materialInfoList.value.find(item => item.Id === postData.MaterialInfoId)
+        if (mat) {
+          if (!postData.Title) postData.Title = mat.Name
+          if (!postData.RawCategory) postData.RawCategory = mat.CategoryName
+          if (!postData.RawCode) postData.RawCode = mat.Code
+          if (!postData.Spec) postData.Spec = mat.Spec
+          if (!postData.Unit) postData.Unit = mat.Unit
+        }
+      }
       if (!postData.Id) {
         postData.Status = isSuperAdmin ? 2 : 1
       }
@@ -115,12 +134,26 @@ const onSubmit = useDebounceFn(() => {
   })
 }, 300)
 
+function onMaterialInfoChange(val: number) {
+  if (val) {
+    const mat = materialInfoList.value.find(item => item.Id === val)
+    if (mat) {
+      formData.value.Title = mat.Name
+      formData.value.RawCategory = mat.CategoryName
+      formData.value.RawCode = mat.Code
+      formData.value.Spec = mat.Spec
+      formData.value.Unit = mat.Unit
+    }
+  }
+}
+
 function onCancel() {
   visible.value = false
 }
 
 onMounted(() => {
   getSupplierList()
+  getMaterialInfoList()
   getDataInfo()
 })
 </script>
@@ -143,9 +176,23 @@ onMounted(() => {
               </el-form-item>
             </el-col>
 
+            <el-col :span="24">
+              <el-form-item label="关联原料">
+                <el-select v-model="formData.MaterialInfoId" size="large" filterable clearable placeholder="可选，选择后自动填充分类/规格/单位" style="width: 100%" @change="onMaterialInfoChange">
+                  <el-option v-for="item in materialInfoList" :key="item.Id" :label="item.Name + (item.Spec ? ' (' + item.Spec + ')' : '')" :value="item.Id" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+
             <el-col :span="12">
               <el-form-item label="原料分类" prop="RawCategory">
                 <el-input v-model="formData.RawCategory" type="text" size="large" clearable placeholder="请输入原料分类" />
+              </el-form-item>
+            </el-col>
+
+            <el-col :span="12">
+              <el-form-item label="原料编号">
+                <el-input v-model="formData.RawCode" type="text" size="large" clearable placeholder="可选，关联原料后自动填充" />
               </el-form-item>
             </el-col>
 
@@ -158,6 +205,12 @@ onMounted(() => {
             <el-col :span="12">
               <el-form-item label="采购数量" prop="Quantity">
                 <el-input-number v-model="formData.Quantity" :precision="2" :min="0" :max="999999999" size="large" controls-position="right" placeholder="请输入采购数量" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+
+            <el-col :span="12">
+              <el-form-item label="单位">
+                <el-input v-model="formData.Unit" type="text" size="large" clearable placeholder="如：个/箱/kg" />
               </el-form-item>
             </el-col>
 
