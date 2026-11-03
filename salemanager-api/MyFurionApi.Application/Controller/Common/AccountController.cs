@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿using Furion.DataEncryption.Extensions;
+﻿﻿﻿﻿﻿﻿﻿﻿using Furion.DataEncryption.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MyFurionApi.Application.Controller;

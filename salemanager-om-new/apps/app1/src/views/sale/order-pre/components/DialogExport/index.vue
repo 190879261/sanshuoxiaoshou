@@ -62,36 +62,6 @@ function onConfirm() {
           <div class="form-setting">
             <div class="setting-item">
               <div class="label">
-                文件格式
-                <el-tooltip content="导出的文件格式" placement="top-start">
-                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
-                </el-tooltip>
-              </div>
-              <el-radio-group v-model="formData.Format" size="default">
-                <el-radio-button label="excel" value="excel" />
-                <el-radio-button label="pdf" value="pdf" />
-              </el-radio-group>
-            </div>
-            <div class="setting-item">
-              <div class="label">
-                品牌显示
-                <el-tooltip content="是否包含品牌信息" placement="top-start">
-                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
-                </el-tooltip>
-              </div>
-              <el-switch v-model="formData.ShowBrand" size="large" inline-prompt active-text="显示" inactive-text="不显示" />
-            </div>
-            <div class="setting-item">
-              <div class="label">
-                规格显示
-                <el-tooltip content="是否包含规格信息" placement="top-start">
-                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
-                </el-tooltip>
-              </div>
-              <el-switch v-model="formData.ShowSpec" size="large" inline-prompt active-text="显示" inactive-text="不显示" />
-            </div>
-            <div class="setting-item">
-              <div class="label">
                 价格显示
                 <el-tooltip content="是否包含价格信息" placement="top-start">
                   <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />

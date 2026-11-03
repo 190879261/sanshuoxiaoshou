@@ -42,7 +42,7 @@ function onConfirm() {
   api.post('/api/PurchaseRequest/export', postData).then(async (res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      const fileName = `采购列表.${formData.value.Format}`
+      const fileName = '采购列表.xlsx'
       await downloadFile(res.Data, fileName)
       onCancel()
     }
@@ -61,18 +61,6 @@ function onConfirm() {
       <template #default>
         <div class="dialog-border">
           <div class="form-setting">
-            <div class="setting-item">
-              <div class="label">
-                文件格式
-                <el-tooltip content="选择导出的文件格式" placement="top-start">
-                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
-                </el-tooltip>
-              </div>
-              <el-radio-group v-model="formData.Format" size="default">
-                <el-radio-button label="excel" value="excel" />
-                <el-radio-button label="pdf" value="pdf" />
-              </el-radio-group>
-            </div>
             <div v-if="selectedIds" class="setting-item">
               <div class="label">
                 导出范围

@@ -141,7 +141,10 @@ export async function downloadFile(url: string, fileName: string) {
   const appAccountStore = useAppAccountStore()
   const token = appAccountStore.token
 
-  const response = await fetch(url, {
+  const baseURL = api.defaults.baseURL || ''
+  const fullUrl = /^https?:\/\//i.test(url) ? url : `${baseURL.replace(/\/$/, '')}${url.startsWith('/') ? '' : '/'}${url}`
+
+  const response = await fetch(fullUrl, {
     headers: {
       [tokenHeadName]: `Bearer ${token}`,
     },

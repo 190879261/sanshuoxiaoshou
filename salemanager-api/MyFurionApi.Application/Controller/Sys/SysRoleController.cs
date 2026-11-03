@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
+﻿﻿﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
 
 /// <summary>
 /// 系统用户组

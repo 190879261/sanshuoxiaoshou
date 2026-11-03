@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿using Furion.EventBus;
+﻿﻿﻿﻿﻿﻿﻿﻿using Furion.EventBus;
 using Microsoft.Extensions.Hosting;
 
 namespace MyFurionApi.Application;

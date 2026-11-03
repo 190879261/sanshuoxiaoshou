@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Entity;
+﻿﻿﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Entity;
 
 /// <summary>
 /// 原料信息

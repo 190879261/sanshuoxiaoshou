@@ -225,16 +225,16 @@ function onTreeNodeClick(data: any) {
 }
 
 // 导出
-function onExport(command: string, row: any) {
+function onExport(row: any) {
   const { close } = useFaLoading({
     type: 'wave',
     text: '文件生成中...',
   })
-  const url = `/api/ProductInfo/export?format=${command}&id=${row.Id}`
+  const url = `/api/ProductInfo/export?format=excel&id=${row.Id}`
   api.get(url).then(async (res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      const fileName = `${row.Name || '产品信息'}.${command}`
+      const fileName = `${row.Name || '产品信息'}.xlsx`
       await downloadFile(res.Data, fileName)
     }
     else {
@@ -384,21 +384,9 @@ onMounted(() => {
                 <!-- <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.delete`" type="danger" size="small" plain @click="onItemDelete(row.Id)">
                   删除
                 </el-button> -->
-                <el-dropdown v-auth="`${router.currentRoute.value.meta.authPrefix}.export`" size="large" trigger="click" class="mx-[10px] my-[0]" @command="onExport($event, row)">
-                  <el-button type="primary" size="small">
-                    导出
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="excel">
-                        导出为Excel文件
-                      </el-dropdown-item>
-                      <el-dropdown-item command="pdf">
-                        导出为PDF文件
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.export`" type="primary" size="small" @click="onExport(row)">
+                  导出
+                </el-button>
                 <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.edit`" type="primary" size="small" plain @click="onItemEdit(row.Id)">
                   编辑
                 </el-button>

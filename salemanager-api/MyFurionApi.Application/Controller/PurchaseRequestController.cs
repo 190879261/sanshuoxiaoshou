@@ -482,6 +482,7 @@ public class PurchaseRequestController : BaseApiController
     [HttpPost, Route("export")]
     public async Task<string> Export([FromServices] IExportService exportService, PurchaseRequestExportOptionInput req)
     {
+        _logger.LogInformation("{LogPath} - 开始导出采购列表", _logPath);
         EnsureTableMigration();
 
         List<PurchaseRequest> data;
@@ -494,6 +495,7 @@ public class PurchaseRequestController : BaseApiController
         {
             data = await _purchaseRequestRepository.ToListAsync(x => x.Status == PurchaseStatusEnum.审批通过);
         }
+        _logger.LogInformation("{LogPath} - 查询到 {Count} 条数据", _logPath, data.Count);
         if (data.Count == 0) throw Oops.Bah("数据为空，无法导出");
 
         var fileName = $"采购列表-{DateTime.Now.ToFileTime()}";
@@ -501,43 +503,76 @@ public class PurchaseRequestController : BaseApiController
         var saveFolderIO = System.IO.Path.Combine(webRootPath, "uploads", "export", "excel");
         if (!Directory.Exists(saveFolderIO)) Directory.CreateDirectory(saveFolderIO);
         var newFileIOPath = System.IO.Path.Combine(webRootPath, "uploads", "export", "excel", $"{fileName}.xlsx");
+        _logger.LogInformation("{LogPath} - 文件路径: {FilePath}", _logPath, newFileIOPath);
 
-        using var workbook = new ClosedXML.Excel.XLWorkbook();
-        var sheet = workbook.Worksheets.Add("采购列表");
+        var projectTempPath = Path.Combine(webRootPath, "temp");
+        if (!Directory.Exists(projectTempPath)) Directory.CreateDirectory(projectTempPath);
 
-        string[] headers = { "申请编号", "标题", "原料分类", "原料编号", "型号规格", "采购数量", "单位", "采购预算(元)", "采购方式", "供应商", "申请人", "申请时间", "审批人", "审批时间", "备注", "状态" };
-        for (int c = 0; c < headers.Length; c++)
+        var originalTemp = Environment.GetEnvironmentVariable("TEMP");
+        var originalTmp = Environment.GetEnvironmentVariable("TMP");
+        Environment.SetEnvironmentVariable("TEMP", projectTempPath);
+        Environment.SetEnvironmentVariable("TMP", projectTempPath);
+
+        try
         {
-            var cell = sheet.Cell(1, c + 1);
-            cell.Value = headers[c];
-            cell.Style.Font.Bold = true;
+            _logger.LogInformation("{LogPath} - 开始创建 Excel 工作簿", _logPath);
+            using (var workbook = new ClosedXML.Excel.XLWorkbook())
+            {
+                var sheet = workbook.Worksheets.Add("采购列表");
+
+                string[] headers = { "申请编号", "标题", "原料分类", "原料编号", "型号规格", "采购数量", "单位", "采购预算(元)", "采购方式", "供应商", "申请人", "申请时间", "审批人", "审批时间", "备注", "状态" };
+                for (int c = 0; c < headers.Length; c++)
+                {
+                    var cell = sheet.Cell(1, c + 1);
+                    cell.Value = headers[c];
+                    cell.Style.Font.Bold = true;
+                }
+
+                for (int i = 0; i < data.Count; i++)
+                {
+                    var item = data[i];
+                    int row = i + 2;
+                    sheet.Cell(row, 1).Value = item.Code ?? "";
+                    sheet.Cell(row, 2).Value = item.Title ?? "";
+                    sheet.Cell(row, 3).Value = item.RawCategory ?? "";
+                    sheet.Cell(row, 4).Value = item.RawCode ?? "";
+                    sheet.Cell(row, 5).Value = item.Spec ?? "";
+                    sheet.Cell(row, 6).Value = item.Quantity;
+                    sheet.Cell(row, 7).Value = item.Unit ?? "";
+                    sheet.Cell(row, 8).Value = item.Budget;
+                    sheet.Cell(row, 9).Value = item.PurchaseMethodName ?? "";
+                    sheet.Cell(row, 10).Value = item.SupplierName ?? "";
+                    sheet.Cell(row, 11).Value = item.ApplicantName ?? "";
+                    sheet.Cell(row, 12).Value = item.ApplyTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
+                    sheet.Cell(row, 13).Value = item.ApproverName ?? "";
+                    sheet.Cell(row, 14).Value = item.ApproveTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
+                    sheet.Cell(row, 15).Value = item.Remark ?? "";
+                    sheet.Cell(row, 16).Value = item.StatusName ?? "";
+                }
+
+                _logger.LogInformation("{LogPath} - 开始保存文件", _logPath);
+                workbook.SaveAs(newFileIOPath);
+                _logger.LogInformation("{LogPath} - 文件保存成功", _logPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "{LogPath} - 导出 Excel 失败: {Message}", _logPath, ex.Message);
+            throw;
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TEMP", originalTemp);
+            Environment.SetEnvironmentVariable("TMP", originalTmp);
         }
 
-        for (int i = 0; i < data.Count; i++)
+        var domain = App.GetConfig<string>("AppSettings:DomainUrl", true)?.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(domain))
         {
-            var item = data[i];
-            int row = i + 2;
-            sheet.Cell(row, 1).Value = item.Code ?? "";
-            sheet.Cell(row, 2).Value = item.Title ?? "";
-            sheet.Cell(row, 3).Value = item.RawCategory ?? "";
-            sheet.Cell(row, 4).Value = item.RawCode ?? "";
-            sheet.Cell(row, 5).Value = item.Spec ?? "";
-            sheet.Cell(row, 6).Value = item.Quantity;
-            sheet.Cell(row, 7).Value = item.Unit ?? "";
-            sheet.Cell(row, 8).Value = item.Budget;
-            sheet.Cell(row, 9).Value = item.PurchaseMethodName ?? "";
-            sheet.Cell(row, 10).Value = item.SupplierName ?? "";
-            sheet.Cell(row, 11).Value = item.ApplicantName ?? "";
-            sheet.Cell(row, 12).Value = item.ApplyTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
-            sheet.Cell(row, 13).Value = item.ApproverName ?? "";
-            sheet.Cell(row, 14).Value = item.ApproveTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
-            sheet.Cell(row, 15).Value = item.Remark ?? "";
-            sheet.Cell(row, 16).Value = item.StatusName ?? "";
+            var request = App.HttpContext?.Request;
+            if (request != null) domain = $"{request.Scheme}://{request.Host}";
         }
-
-        workbook.SaveAs(newFileIOPath);
-
-        var domain = App.GetConfig<string>("DomainUrl", true);
+        _logger.LogInformation("{LogPath} - 下载域名: {Domain}", _logPath, domain);
         if (req.Format != null && req.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
         {
             var saveFolderPdf = System.IO.Path.Combine(webRootPath, "uploads", "export", "pdf");

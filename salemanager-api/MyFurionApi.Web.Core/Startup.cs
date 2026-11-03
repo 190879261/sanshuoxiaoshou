@@ -159,13 +159,12 @@ public class Startup : AppStartup
         //app.UseHttpsRedirection();
 
         app.UseRouting();
+        app.UseCorsAccessor();
         app.UseStaticFiles(new StaticFileOptions
         {
             ContentTypeProvider = FS.GetFileExtensionContentTypeProvider(),//拓展MIME支持
             //FileProvider = new PhysicalFileProvider(staticDirectory) //如果wwwroot不在网站默认的根目录下，则这里指定
         });
-
-        app.UseCorsAccessor();
 
         app.UseAuthentication();
         app.UseAuthorization();
