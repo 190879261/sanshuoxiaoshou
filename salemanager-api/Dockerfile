@@ -2,8 +2,8 @@
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 
-# 安装 fontconfig
-RUN apt-get update && apt-get install -y fontconfig && rm -rf /var/lib/apt/lists/*
+# 安装 fontconfig (字体) 与 tzdata (时区, TZ=Asia/Shanghai 依赖它)
+RUN apt-get update && apt-get install -y fontconfig tzdata && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 EXPOSE 8080
@@ -33,4 +33,10 @@ RUN fc-cache -fv
 
 WORKDIR /app
 COPY --from=publish /app/publish .
+
+# csproj 中 appsettings.json 设置了 CopyToPublishDirectory=Never,
+# publish 产物里没有该文件, 容器启动会缺少配置, 这里显式补进镜像。
+# 各环境差异项通过 docker-compose 的环境变量覆盖, 不修改本文件。
+COPY --from=build /src/MyFurionApi.Web.Entry/appsettings.json /app/appsettings.json
+
 ENTRYPOINT ["dotnet", "MyFurionApi.Web.Entry.dll"]

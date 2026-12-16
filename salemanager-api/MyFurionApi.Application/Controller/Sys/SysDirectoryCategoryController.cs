@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
 
 /// <summary>
 /// 字典分类管理
@@ -42,7 +42,7 @@ public class SysDirectoryCategoryController : BaseApiController
             //2.再将搜索的id数据传入ToTree构造器中,ToTree会自动自动构造出缺少的父级数据，形成最终完整的树数据
             //这种会查两次数据库，第一次筛选条件，第二次查询所有的数据
             var ids = _treeRepository.Entities
-                                             .Where(x => x.Name.Contains(search))
+                                             .Where(x => x.Name.Contains(search) || x.Code.Contains(search))
                                              .Select(x => x.Id)
                                              .ToList()
                                              .Cast<object>()
@@ -59,13 +59,20 @@ public class SysDirectoryCategoryController : BaseApiController
     /// <param name="codes">多个英文逗号分割</param>
     /// <returns></returns>
     [HttpGet, Route("get/item/by/code")]
-    public Task<List<SysDirectoryItem>> GetItemListByCode(string codes)
+    public async Task<List<SysDirectoryItem>> GetItemListByCode(string codes)
     {
         var codeArr = codes.SplitWithComma();
-        return _treeRepository.Change<SysDirectoryItem>().AsQueryable()
-                    .FullJoin<SysDirectoryCategory>((i, c) => i.CategoryId == c.Id)
-                    .Where((i, c) => codeArr.Contains(c.Code) && i.Status)
-                    .ToListAsync();
+        if (codeArr.Length < 1) return new List<SysDirectoryItem>();
+
+        var categoryIdList = await _treeRepository.AsQueryable()
+                                  .Where(x => codeArr.Contains(x.Code))
+                                  .Select(x => x.Id)
+                                  .ToListAsync();
+        if (categoryIdList.Count < 1) return new List<SysDirectoryItem>();
+
+        return await _treeRepository.Change<SysDirectoryItem>().AsQueryable()
+                            .Where(x => categoryIdList.Contains(x.CategoryId) && x.Status)
+                            .ToListAsync();
     }
 
     /// <summary>
@@ -94,12 +101,22 @@ public class SysDirectoryCategoryController : BaseApiController
     [HttpGet, Route("get/next/orderno")]
     public async Task<string> GetNextOrderNo(int pid)
     {
+        return await BuildNextOrderNo(pid);
+    }
+
+    /// <summary>
+    /// 生成指定父级下的下一个排序号
+    /// </summary>
+    /// <param name="pid">父级Id，0表示根级</param>
+    /// <returns></returns>
+    private async Task<string> BuildNextOrderNo(int pid)
+    {
         int length = 3;
         var parentEntity = await _treeRepository.FirstOrDefaultAsync(p => p.Id == pid);
         var parentOrderNo = parentEntity?.OrderNo ?? "";
         var nowMaxEntity = await _treeRepository.FirstOrDefaultAsync(new TreeGenerateNextNoQuery() { ParentId = pid, OrderBy = "OrderNo DESC" });
         var lastOrderNo = "001";
-        if (nowMaxEntity != null)
+        if (nowMaxEntity != null && nowMaxEntity.OrderNo != null && nowMaxEntity.OrderNo.Length > parentOrderNo.Length)
         {
             var nowOrderNo = nowMaxEntity.OrderNo.Substring(parentOrderNo.Length);
             var nowMaxOrderNo = (nowOrderNo.ObjToInt() + 1).ToString();
@@ -124,8 +141,26 @@ public class SysDirectoryCategoryController : BaseApiController
     /// <returns></returns>
     [HttpPost]
     [Permission("添加", "add")]
+    [UnitOfWork]
     public async Task<string> Add(SysDirectoryCategory req)
     {
+        req.Name = req.Name?.Trim();
+        req.Code = req.Code?.Trim();
+        if (req.Name.IsNull()) throw Oops.Bah("字典名称不能为空");
+        if (req.Code.IsNull()) throw Oops.Bah("字典编码不能为空");
+        if (req.Code.Length > 30) throw Oops.Bah("字典编码长度不能超过30个字符");
+        if (await _treeRepository.Entities.AnyAsync(x => x.Code == req.Code)) throw Oops.Bah("字典编码已存在");
+        if (req.ParentId > 0 && !await _treeRepository.Entities.AnyAsync(x => x.Id == req.ParentId)) throw Oops.Bah("父级字典不存在");
+        var parentOrderNo = req.ParentId > 0 ? (await _treeRepository.FirstOrDefaultAsync(x => x.Id == req.ParentId))?.OrderNo ?? "" : "";
+        if (req.OrderNo.IsNull() || req.OrderNo.Length != parentOrderNo.Length + 3)
+        {
+            req.OrderNo = await BuildNextOrderNo(req.ParentId);
+        }
+        else if (await _treeRepository.Entities.AnyAsync(x => x.ParentId == req.ParentId && x.OrderNo == req.OrderNo))
+        {
+            throw Oops.Bah("同父级下排序号已存在");
+        }
+
         await _treeRepository.InsertReturnIdentityAuditAsync(req, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
 
         //pgsql是函数
@@ -141,8 +176,44 @@ public class SysDirectoryCategoryController : BaseApiController
     /// <returns></returns>
     [HttpPost]
     [Permission("修改", "edit")]
+    [UnitOfWork]
     public async Task<string> Edit(SysDirectoryCategory req)
     {
+        var entity = await _treeRepository.FirstOrDefaultAsync(x => x.Id == req.Id);
+        if (entity == null) throw Oops.Bah("数据不存在");
+
+        req.Name = req.Name?.Trim();
+        if (req.Name.IsNull()) throw Oops.Bah("字典名称不能为空");
+
+        if (req.ParentId == req.Id) throw Oops.Bah("父级字典不能是自身");
+        if (req.ParentId > 0)
+        {
+            if (!await _treeRepository.Entities.AnyAsync(x => x.Id == req.ParentId)) throw Oops.Bah("父级字典不存在");
+            var childList = await _treeRepository.AsQueryable().ToChildListAsync(x => x.ParentId, req.Id);
+            if (childList.Any(x => x.Id == req.ParentId)) throw Oops.Bah("父级字典不能是自身的子级字典");
+        }
+
+        //字典编码被业务代码按编码取值，不允许修改
+        req.Code = entity.Code;
+
+        //父级发生变更时，按新父级重新生成排序号
+        if (req.ParentId != entity.ParentId)
+        {
+            req.OrderNo = await BuildNextOrderNo(req.ParentId);
+        }
+        else
+        {
+            var parentOrderNo = req.ParentId > 0 ? (await _treeRepository.FirstOrDefaultAsync(x => x.Id == req.ParentId))?.OrderNo ?? "" : "";
+            if (req.OrderNo.IsNull() || req.OrderNo.Length != parentOrderNo.Length + 3)
+            {
+                req.OrderNo = entity.OrderNo;
+            }
+            else if (await _treeRepository.Entities.AnyAsync(x => x.Id != req.Id && x.ParentId == req.ParentId && x.OrderNo == req.OrderNo))
+            {
+                throw Oops.Bah("同父级下排序号已存在");
+            }
+        }
+
         await _treeRepository.UpdateAuditAsync(req, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
         await _treeRepository.Ado.ExecuteCommandAsync("SELECT fn_update_directory_category_layer()");
         //await _categoryRepository.Ado.ExecuteCommandAsync("SELECT fn_update_directory_category_layer(@tenant_id)", new { tenant_id = CurrentTenantId });
@@ -157,11 +228,25 @@ public class SysDirectoryCategoryController : BaseApiController
     /// <returns></returns>
     [HttpDelete]
     [Permission("删除", "delete")]
+    [UnitOfWork]
     public async Task<string> Delete(int id)
     {
         var allChilds = await _treeRepository.AsQueryable().ToChildListAsync(x => x.ParentId, id);
-        if (allChilds.Count < 1) return "删除的数据为空";
-        await _treeRepository.DeleteAuditAsync(allChilds.Select(x => x.Id), new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
+        if (allChilds.Count < 1) throw Oops.Bah("数据不存在");
+
+        var categoryIdList = allChilds.Select(x => x.Id).ToList();
+
+        //级联删除这些字典下的字典项，避免产生孤儿数据
+        var itemIdList = await _treeRepository.Change<SysDirectoryItem>().AsQueryable()
+                                    .Where(x => categoryIdList.Contains(x.CategoryId))
+                                    .Select(x => x.Id)
+                                    .ToListAsync();
+        if (itemIdList.Count > 0)
+        {
+            await _treeRepository.Change<SysDirectoryItem>().DeleteWithSoftAuditAsync(itemIdList, new LogAction(_logPath, "字典信息", CommonHelper.GetClientType()));
+        }
+
+        await _treeRepository.DeleteAuditAsync(categoryIdList, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
         return "删除成功";
     }
 }

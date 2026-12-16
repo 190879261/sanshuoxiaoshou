@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import api from '@/api'
+import api, { resolveFileUrl } from '@/api'
 
 const props = withDefaults(
   defineProps<{
@@ -10,7 +10,7 @@ const props = withDefaults(
   }>(),
   {
     title: '导出配置',
-    width: '18%',
+    width: '460px',
   },
 )
 
@@ -42,7 +42,7 @@ function onConfirm() {
   api.post('/api/OrderSalePre/export', postData).then((res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      window.open(res.Data)
+      window.open(resolveFileUrl(res.Data))
       onCancel()
     }
     else {
@@ -60,6 +60,18 @@ function onConfirm() {
       <template #default>
         <div class="dialog-border">
           <div class="form-setting">
+            <div class="setting-item">
+              <div class="label">
+                文件格式
+                <el-tooltip content="导出的文件格式" placement="top-start">
+                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
+                </el-tooltip>
+              </div>
+              <el-radio-group v-model="formData.Format" size="default">
+                <el-radio-button label="excel" value="excel" />
+                <el-radio-button label="pdf" value="pdf" />
+              </el-radio-group>
+            </div>
             <div class="setting-item">
               <div class="label">
                 价格显示
@@ -87,22 +99,49 @@ function onConfirm() {
               </div>
               <el-input v-model="formData.Remark" type="textarea" :autosize="{ minRows: 3, maxRows: 5 }" maxlength="2000" clearable show-word-limit placeholder="请输入" />
             </div>
+            <div class="setting-item">
+              <div class="label">
+                打印机
+                <el-tooltip content="选择打印时使用的打印机" placement="top-start">
+                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
+                </el-tooltip>
+              </div>
+              <ClodopPrinterSelect class="w-[220px]" />
+            </div>
           </div>
         </div>
       </template>
       <template #footer>
-        <ElButton size="large" @click="onCancel">
-          取消
-        </ElButton>
-        <ElButton type="primary" size="large" @click="onConfirm">
-          导出
-        </ElButton>
+        <div class="dialog-footer">
+          <ElButton size="large" @click="onCancel">
+            取消
+          </ElButton>
+          <ClodopPrint
+            api-url="/api/OrderSalePre/export"
+            :payload="formData"
+            title="预销售单"
+            size="large"
+            print-plain
+            @done="onCancel"
+          />
+          <ElButton type="primary" size="large" @click="onConfirm">
+            导出
+          </ElButton>
+        </div>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.dialog-footer {
+  --uno: flex items-center justify-end gap-3;
+
+  .el-button {
+    --uno: ml-0;
+  }
+}
+
 .form-setting {
   --uno: flex flex-col gap-4;
 

@@ -67,29 +67,4 @@ public class CommonFuncService : ICommonFuncService, ITransient
             _mutex.Release();
         }
     }
-
-    /// <summary>
-    /// 自动搜索字段
-    /// </summary>
-    /// <param name="entityType">实体名称，自动查找表名</param>
-    /// <param name="where">条件语句：mysql：locate('{keyword}',CarPlateNum) > 0  pgsql：position('001' in Code) > 0</param>
-    /// <param name="idCoulumnName">Id在数据库中的字段名称</param>
-    /// <param name="nameColumnName">Name在数据库中的字段名称</param>
-    /// <param name="excludeDeleted">是否排除已删除的数据，默认true</param>
-    /// <param name="limit">最多返回多少条数据，默认10条</param>
-    /// <returns>统一返回Id，Name这两个字段的列表</returns>
-    public Task<List<dynamic>> AutoSearchField(Type entityType, string where = null, string idCoulumnName = "Id", string nameColumnName = "Name", bool excludeDeleted = true, int limit = 10)
-    {
-        // 获取表名
-        var tableName = _dbRepository.Context.EntityMaintenance.GetEntityInfo(entityType).DbTableName;
-
-        var whereSql = " 1=1 ";
-        if (where.IsNotNull()) whereSql += " and " + where;
-        if (excludeDeleted) whereSql += " and IsDeleted = 0 ";
-
-        var sql = $"select {idCoulumnName} as Id,{nameColumnName} as Name from {tableName} where {whereSql} limit {limit}";
-
-        return _dbRepository.Ado.SqlQueryAsync<dynamic>(sql);
-    }
-
 }

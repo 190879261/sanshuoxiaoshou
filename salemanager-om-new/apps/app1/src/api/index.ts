@@ -137,34 +137,63 @@ api.interceptors.response.use(
 
 export default api
 
-export async function downloadFile(url: string, fileName: string) {
+export function resolveFileUrl(url: string) {
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const u = new URL(url)
+      return `${u.pathname}${u.search}`
+    }
+    catch {
+      return url
+    }
+  }
+  return url
+}
+
+export function buildFileUrl(url: string) {
+  const baseURL = api.defaults.baseURL || ''
+  const fileUrl = resolveFileUrl(url)
+  return `${baseURL.replace(/\/$/, '')}${fileUrl.startsWith('/') ? '' : '/'}${fileUrl}`
+}
+
+export async function fetchFileBlob(url: string) {
   const appAccountStore = useAppAccountStore()
   const token = appAccountStore.token
 
-  const baseURL = api.defaults.baseURL || ''
-  const fullUrl = /^https?:\/\//i.test(url) ? url : `${baseURL.replace(/\/$/, '')}${url.startsWith('/') ? '' : '/'}${url}`
-
-  const response = await fetch(fullUrl, {
+  const response = await fetch(buildFileUrl(url), {
     headers: {
       [tokenHeadName]: `Bearer ${token}`,
     },
   })
 
   if (!response.ok) {
-    throw new Error(`下载失败: ${response.status}`)
+    throw new Error(response.status === 404 ? '文件不存在，可能生成失败，请重试' : `下载失败: ${response.status}`)
   }
 
-  const blob = await response.blob()
-  const blobUrl = URL.createObjectURL(blob)
+  return response.blob()
+}
 
-  const link = document.createElement('a')
-  link.href = blobUrl
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
+export async function downloadFile(url: string, fileName: string) {
+  try {
+    const blob = await fetchFileBlob(url)
+    const blobUrl = URL.createObjectURL(blob)
 
-  URL.revokeObjectURL(blobUrl)
+    const link = document.createElement('a')
+    link.href = blobUrl
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+
+    URL.revokeObjectURL(blobUrl)
+    return true
+  }
+  catch (error: any) {
+    useFaToast().error('文件下载失败', {
+      description: error?.message ?? '请稍后重试',
+    })
+    return false
+  }
 }
 
 export function getFileNameFromContentDisposition(contentDisposition: string): string {

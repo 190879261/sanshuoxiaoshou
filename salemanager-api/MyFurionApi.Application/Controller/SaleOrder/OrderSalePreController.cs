@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿using ClosedXML.Excel;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace MyFurionApi.Application.Controller;
@@ -11,13 +11,16 @@ public class OrderSalePreController : BaseApiController
 {
     private readonly SqlSugarRepository<OrderSale> _orderSaleRepository;
     private readonly ICommonFuncService _commonFuncService;
+    private readonly IStockService _stockService;
     private readonly string _logPath = "销售管理 - 预销售";
     private readonly string _logHandler = "预销售";
 
-    public OrderSalePreController(SqlSugarRepository<OrderSale> orderSaleRepository, ICommonFuncService commonFuncService)
+    public OrderSalePreController(SqlSugarRepository<OrderSale> orderSaleRepository, ICommonFuncService commonFuncService,
+        IStockService stockService)
     {
         _orderSaleRepository = orderSaleRepository;
         _commonFuncService = commonFuncService;
+        _stockService = stockService;
     }
 
     /// <summary>
@@ -56,6 +59,9 @@ public class OrderSalePreController : BaseApiController
             ClientType = CommonHelper.GetClientType(),
         });
 
+        model.OrderType = OrderSaleType.销售单;
+        await _stockService.DeductBySaleOrderAsync(model);
+
         return "操作成功";
     }
 
@@ -68,8 +74,19 @@ public class OrderSalePreController : BaseApiController
     [UnitOfWork]
     public async Task<string> Add(OrderSale req)
     {
-        req.Code = await _commonFuncService.GenerateNextCodeAsync(typeof(OrderSale), "Code", 3, "", false);
+        // 单号规则：Sale + 年月日 + 当日序号，如 Sale261211001
+        var now = DateTime.Now;
+        var dateStr = now.ToString("yyMMdd");
+        req.Code = $"Sale{dateStr}{await _commonFuncService.GenerateNextCodeAsync(typeof(OrderSale), "Code", 3, $"and Code like 'Sale{dateStr}%'", false)}";
         var id = await _orderSaleRepository.InsertReturnIdentityAuditAsync(req, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
+
+        // 直接新增为销售单时，立即扣减对应原料库存
+        if (req.OrderType == OrderSaleType.销售单)
+        {
+            req.Id = id;
+            await _stockService.DeductBySaleOrderAsync(req);
+        }
+
         return "添加成功";
     }
 
@@ -81,7 +98,12 @@ public class OrderSalePreController : BaseApiController
     [UnitOfWork]
     public async Task<string> Update(OrderSale req)
     {
+        var old = await _orderSaleRepository.FirstOrDefaultAsync(x => x.Id == req.Id);
         await _orderSaleRepository.UpdateAuditAsync(req, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()), "Code");
+
+        // 已是销售单的单据被修改，重新计算库存（冲销旧出库记录后按新明细扣减）
+        if (old != null && old.OrderType == OrderSaleType.销售单)
+            await _stockService.ResyncSaleOrderAsync(req);
 
         return "修改成功";
     }
@@ -95,6 +117,15 @@ public class OrderSalePreController : BaseApiController
     public async Task<string> Delete(string ids)
     {
         var idList = ids.SplitWithComma().ConvertIntList();
+
+        // 已扣减库存的销售单删除时，把库存补回
+        var saleOrders = await _orderSaleRepository.ToListAsync(x => idList.Contains(x.Id) && x.OrderType == OrderSaleType.销售单);
+        foreach (var order in saleOrders)
+        {
+            order.ItemList = [];
+            await _stockService.ResyncSaleOrderAsync(order);
+        }
+
         await _orderSaleRepository.DeleteWithSoftAuditAsync(idList, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
         return "删除成功";
     }

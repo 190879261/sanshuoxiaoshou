@@ -209,7 +209,7 @@ onMounted(() => {
               </template>
             </ElButton>
           </ElButtonGroup>
-          <ElInput v-model="searchTreeTitle" placeholder="请输入关键词筛选" clearable class="mx-[0] my-[15px]" @change="getTreeList()" />
+          <ElInput v-model="searchTreeTitle" placeholder="请输入名称或编码筛选" clearable class="mx-[0] my-[15px]" @change="getTreeList()" />
           <ElScrollbar>
             <div class="myTree-new">
               <el-tree :data="treeListData" :props="TreeEleProps" empty-text="暂无数据" :expand-on-click-node="false" default-expand-all @node-click="onTreeNodeClick">

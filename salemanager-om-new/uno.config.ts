@@ -1,11 +1,12 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BASE_COLORS, FRAMEWORK_COLORS, THEMES } from '@fantastic-admin/themes'
+import { loadNodeIcon } from '@iconify/utils/lib/loader/node-loader'
 import { entriesToCss } from '@unocss/core'
+import { createPresetIcons } from '@unocss/preset-icons'
 import {
   defineConfig,
   presetAttributify,
-  presetIcons,
   presetTypography,
   presetWind4,
   transformerCompileClass,
@@ -15,6 +16,9 @@ import {
 import { presetAnimations } from 'unocss-preset-animations'
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
+
+const presetIcons = createPresetIcons(() => loadNodeIcon)
+
 type ColorScheme = 'light' | 'dark'
 type ThemeTokens = Record<ColorScheme, Record<string, string>>
 
@@ -81,6 +85,7 @@ export default defineConfig({
     presetAttributify(),
     presetIcons({
       collectionsNodeResolvePath: projectRoot,
+      warn: true,
       extraProperties: {
         'display': 'inline-block',
         'vertical-align': 'middle',

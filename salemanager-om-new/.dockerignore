@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/dist-*
+.git
+.gitignore
+.vscode
+.idea
+*.log
+.eslintcache
+.stylelintcache
+fix*.cjs
+check*.cjs
+debug.cjs
+finalcheck.cjs

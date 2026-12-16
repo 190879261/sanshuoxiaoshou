@@ -225,16 +225,17 @@ function onTreeNodeClick(data: any) {
 }
 
 // 导出
-function onExport(row: any) {
+function onExport(command: string, row: any) {
   const { close } = useFaLoading({
     type: 'wave',
     text: '文件生成中...',
   })
-  const url = `/api/ProductInfo/export?format=excel&id=${row.Id}`
+  const url = `/api/ProductInfo/export?format=${command}&id=${row.Id}`
   api.get(url).then(async (res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      const fileName = `${row.Name || '产品信息'}.xlsx`
+      const ext = String(res.Data).toLowerCase().endsWith('.pdf') ? 'pdf' : 'xlsx'
+      const fileName = `${row.Name || '产品信息'}.${ext}`
       await downloadFile(res.Data, fileName)
     }
     else {
@@ -345,6 +346,10 @@ onMounted(() => {
                 <label>创建时间</label>
                 <el-date-picker v-model="searchRangeDate" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" :shortcuts="DatePickShortcuts" @change="searchDateChange" />
               </li>
+              <li class="filter-item">
+                <label>打印机</label>
+                <ClodopPrinterSelect class="w-[200px]" />
+              </li>
             </ul>
           </div>
 
@@ -379,17 +384,35 @@ onMounted(() => {
             <el-table-column label="创建时间" prop="CreatedTime" :formatter="(_row, _column, cellValue, _index) => { return dayjs(cellValue).format('YYYY-MM-DD HH:mm') }" width="160" align="center" sortable="custom" show-overflow-tooltip />
             <el-table-column label="修改人" prop="UpdatedUserName" width="120" align="center" sortable="custom" show-overflow-tooltip />
             <el-table-column label="修改时间" prop="UpdatedTime" :formatter="(_row, _column, cellValue, _index) => { return dayjs(cellValue).format('YYYY-MM-DD HH:mm') }" width="160" align="center" sortable="custom" show-overflow-tooltip />
-            <el-table-column label="操作" width="160" align="center" fixed="right">
+            <el-table-column label="操作" width="340" align="center" fixed="right">
               <template #default="{ row }">
-                <!-- <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.delete`" type="danger" size="small" plain @click="onItemDelete(row.Id)">
-                  删除
-                </el-button> -->
-                <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.export`" type="primary" size="small" @click="onExport(row)">
-                  导出
-                </el-button>
-                <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.edit`" type="primary" size="small" plain @click="onItemEdit(row.Id)">
-                  编辑
-                </el-button>
+                <div class="inline-flex items-center justify-center gap-3">
+                  <el-dropdown v-auth="`${router.currentRoute.value.meta.authPrefix}.export`" size="large" trigger="click" @command="onExport($event, row)">
+                    <el-button type="primary" size="small">
+                      导出
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="excel">
+                          导出为Excel文件
+                        </el-dropdown-item>
+                        <el-dropdown-item command="pdf">
+                          导出为PDF文件
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                  <ClodopPrint
+                    v-auth="`${router.currentRoute.value.meta.authPrefix}.export`"
+                    :api-url="`/api/ProductInfo/export?format=pdf&id=${row.Id}`"
+                    method="get"
+                    title="产品信息"
+                    size="small"
+                  />
+                  <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.edit`" type="primary" size="small" plain @click="onItemEdit(row.Id)">
+                    编辑
+                  </el-button>
+                </div>
               </template>
             </el-table-column>
           </el-table>

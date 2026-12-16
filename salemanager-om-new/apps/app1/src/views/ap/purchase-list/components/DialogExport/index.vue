@@ -10,7 +10,7 @@ const props = withDefaults(
   }>(),
   {
     title: '导出采购列表',
-    width: '18%',
+    width: '460px',
     selectedIds: '',
     obj: () => ({}),
   },
@@ -42,9 +42,13 @@ function onConfirm() {
   api.post('/api/PurchaseRequest/export', postData).then(async (res: any) => {
     if (res.Succeeded) {
       useFaToast().success('生成成功！')
-      const fileName = '采购列表.xlsx'
-      await downloadFile(res.Data, fileName)
-      onCancel()
+      const isPdf = String(res.Data).toLowerCase().endsWith('.pdf')
+      if (formData.value.Format === 'pdf' && !isPdf) {
+        useFaToast().warning('PDF 转换服务不可用，已改为导出 Excel 文件')
+      }
+      const fileName = isPdf ? '采购列表.pdf' : '采购列表.xlsx'
+      const ok = await downloadFile(res.Data, fileName)
+      if (ok) onCancel()
     }
     else {
       useFaToast().error(res.Data)
@@ -61,6 +65,18 @@ function onConfirm() {
       <template #default>
         <div class="dialog-border">
           <div class="form-setting">
+            <div class="setting-item">
+              <div class="label">
+                文件格式
+                <el-tooltip content="导出的文件格式" placement="top-start">
+                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
+                </el-tooltip>
+              </div>
+              <el-radio-group v-model="formData.Format" size="default">
+                <el-radio-button label="excel" value="excel" />
+                <el-radio-button label="pdf" value="pdf" />
+              </el-radio-group>
+            </div>
             <div v-if="selectedIds" class="setting-item">
               <div class="label">
                 导出范围
@@ -73,22 +89,49 @@ function onConfirm() {
               </div>
               <span class="text-blue font-bold">全部审批通过的数据</span>
             </div>
+            <div class="setting-item">
+              <div class="label">
+                打印机
+                <el-tooltip content="选择打印时使用的打印机" placement="top-start">
+                  <FaIcon name="i-ri:question-line" class="text-base text-orange cursor-help" />
+                </el-tooltip>
+              </div>
+              <ClodopPrinterSelect class="w-[220px]" />
+            </div>
           </div>
         </div>
       </template>
       <template #footer>
-        <ElButton size="large" @click="onCancel">
-          取消
-        </ElButton>
-        <ElButton type="primary" size="large" @click="onConfirm">
-          导出
-        </ElButton>
+        <div class="dialog-footer">
+          <ElButton size="large" @click="onCancel">
+            取消
+          </ElButton>
+          <ClodopPrint
+            api-url="/api/PurchaseRequest/export"
+            :payload="{ ids: selectedIds }"
+            title="采购列表"
+            size="large"
+            print-plain
+            @done="onCancel"
+          />
+          <ElButton type="primary" size="large" @click="onConfirm">
+            导出
+          </ElButton>
+        </div>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.dialog-footer {
+  --uno: flex items-center justify-end gap-3;
+
+  .el-button {
+    --uno: ml-0;
+  }
+}
+
 .form-setting {
   --uno: flex flex-col gap-4;
 

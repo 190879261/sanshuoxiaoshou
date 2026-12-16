@@ -19,6 +19,7 @@ const visible = defineModel<boolean>({
 
 const loading = ref(false)
 const formData = ref<any>({})
+const historyList = ref<any[]>([])
 
 function getDataInfo() {
   loading.value = true
@@ -26,8 +27,24 @@ function getDataInfo() {
     loading.value = false
     if (res.Succeeded) {
       formData.value = res.Data
+      getHistoryList()
     }
   })
+}
+
+function getHistoryList() {
+  api.get('api/PurchaseRequest/get/approve-history', { params: { purchaseRequestId: props.dataId } }).then((res: any) => {
+    if (res.Succeeded) {
+      historyList.value = res.Data ?? []
+    }
+  })
+}
+
+function getStatusTagType(status: number) {
+  if (status === 1) return 'warning'
+  if (status === 2) return 'success'
+  if (status === 4) return 'info'
+  return 'danger'
 }
 
 function onCancel() {
@@ -52,7 +69,7 @@ onMounted(() => {
             </el-col>
             <el-col :span="12">
               <el-form-item label="状态">
-                <el-tag :type="formData.Status === 1 ? 'warning' : formData.Status === 2 ? 'success' : 'danger'">
+                <el-tag :type="getStatusTagType(formData.Status)">
                   {{ formData.StatusName }}
                 </el-tag>
               </el-form-item>
@@ -154,6 +171,28 @@ onMounted(() => {
             </el-col>
           </el-row>
         </el-form>
+
+        <el-divider v-if="historyList.length > 0" content-position="left">
+          历史审批记录
+        </el-divider>
+        <el-table v-if="historyList.length > 0" :data="historyList" border stripe size="small">
+          <el-table-column label="动作" prop="ActionName" width="140" align="center" show-overflow-tooltip />
+          <el-table-column label="审批结果" prop="StatusName" width="110" align="center">
+            <template #default="{ row }">
+              <el-tag :type="getStatusTagType(row.Status)" size="small">
+                {{ row.StatusName }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="审批人" prop="ApproverName" width="110" align="center" show-overflow-tooltip />
+          <el-table-column label="审批时间" width="150" align="center">
+            <template #default="{ row }">
+              {{ row.ApproveTime ? dayjs(row.ApproveTime).format('YYYY-MM-DD HH:mm') : '' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="审批意见" prop="ApproveOpinion" min-width="160" align="left" show-overflow-tooltip />
+          <el-table-column label="备注" prop="Remark" min-width="180" align="left" show-overflow-tooltip />
+        </el-table>
       </template>
       <template #footer>
         <ElButton size="large" @click="onCancel">

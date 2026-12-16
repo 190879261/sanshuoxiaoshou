@@ -56,7 +56,7 @@ internal static class Program
     private static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
-        var conn = "Data Source=localhost;Database=sale;User ID=root;Password=Mysql@8;pooling=true;port=3306;"
+        var conn = "Data Source=localhost;Database=sale;User ID=root;Password=123456;pooling=true;port=3306;"
                  + "sslmode=none;AllowPublicKeyRetrieval=True;Allow User Variables=true;CharSet=utf8mb4;";
         _db = new SqlSugarClient(new ConnectionConfig
         {

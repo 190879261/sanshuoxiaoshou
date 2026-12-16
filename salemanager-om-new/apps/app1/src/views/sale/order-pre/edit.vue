@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
 import { useDebounceFn } from '@vueuse/core'
 import api from '@/api'
@@ -31,7 +31,7 @@ const formData = ref<any>({
 
 const rules = ref<FormRules>({
   Code: [
-    { required: true, message: '请输入', trigger: 'blur' },
+    { required: false, message: '请输入', trigger: 'blur' },
     { min: 1, max: 50, message: '长度范围在1-50之间' },
   ],
   Name: [
@@ -306,7 +306,7 @@ function onCalcOrderPrice() {
           </el-divider>
           <el-col :span="12">
             <el-form-item label="订单编号" prop="Code">
-              <el-input v-model="formData.Code" type="text" size="large" clearable placeholder="请输入" />
+              <el-input v-model="formData.Code" type="text" size="large" clearable placeholder="留空则由系统自动生成" />
             </el-form-item>
           </el-col>
           <el-col :span="12">

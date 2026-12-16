@@ -84,6 +84,7 @@ declare global {
   const useAppTabbarStore: typeof import('../store/modules/app/tabbar').useAppTabbarStore
   const useAppWatermarkStore: typeof import('../store/modules/app/watermark').useAppWatermarkStore
   const useAttrs: typeof import('vue').useAttrs
+  const useClodopPrint: typeof import('../composables/useClodopPrint').useClodopPrint
   const useConfetti: typeof import('@fantastic-admin/composables').useConfetti
   const useCssModule: typeof import('vue').useCssModule
   const useCssVars: typeof import('vue').useCssVars

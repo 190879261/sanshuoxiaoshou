@@ -65,7 +65,15 @@ const statusOptions = [
   { label: '审批中', value: 1 },
   { label: '审批通过', value: 2 },
   { label: '审批不通过', value: 3 },
+  { label: '已删除', value: 4 },
 ]
+
+/**
+ * 已删除的单据只能查看详情
+ */
+function isDeletedRow(row: any) {
+  return row.Status === 4
+}
 
 /**
  * 获取数据列表
@@ -210,7 +218,7 @@ onMounted(() => {
           <ElScrollbar>
             <div class="myTree-new">
               <el-tree ref="treeRef" :data="treeListData" :props="TreeEleProps" node-key="Id" empty-text="暂无数据" :expand-on-click-node="false" accordion @node-click="onTreeNodeClick">
-                <template #default="{ node, data }">
+                <template #default="{ node }">
                   <div class="custom-tree-node">
                     <div class="label" :title="node.label">
                       {{ node.label }}
@@ -274,7 +282,7 @@ onMounted(() => {
             <el-table-column label="备注" prop="Remark" min-width="150" align="left" show-overflow-tooltip />
             <el-table-column label="状态" prop="StatusName" width="100" align="center" sortable="custom" fixed="right">
               <template #default="{ row }">
-                <el-tag :type="row.Status === 1 ? 'warning' : row.Status === 2 ? 'success' : 'danger'">
+                <el-tag :type="row.Status === 1 ? 'warning' : row.Status === 2 ? 'success' : row.Status === 4 ? 'info' : 'danger'">
                   {{ row.StatusName }}
                 </el-tag>
               </template>
@@ -290,22 +298,22 @@ onMounted(() => {
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item v-if="auth([`${router.currentRoute.value.meta.authPrefix}.edit`])" :disabled="row.Status !== 1" @click="onItemEdit(row.Id)">
-                        <el-button type="primary" size="small" plain :disabled="row.Status !== 1">
+                      <el-dropdown-item v-if="!isDeletedRow(row) && auth([`${router.currentRoute.value.meta.authPrefix}.edit`])" @click="onItemEdit(row.Id)">
+                        <el-button type="primary" size="small" plain>
                           修改
                         </el-button>
                       </el-dropdown-item>
-                      <el-dropdown-item v-if="auth([`${router.currentRoute.value.meta.authPrefix}.delete`])" :disabled="row.Status !== 1" @click="onItemDelete(row)">
-                        <el-button type="danger" size="small" plain :disabled="row.Status !== 1">
+                      <el-dropdown-item v-if="!isDeletedRow(row) && auth([`${router.currentRoute.value.meta.authPrefix}.delete`])" @click="onItemDelete(row)">
+                        <el-button type="danger" size="small" plain>
                           删除
                         </el-button>
                       </el-dropdown-item>
-                      <el-dropdown-item v-if="auth([`${router.currentRoute.value.meta.authPrefix}.approve-pass`])" :disabled="row.Status !== 1" @click="onApprovePass(row)">
+                      <el-dropdown-item v-if="!isDeletedRow(row) && auth([`${router.currentRoute.value.meta.authPrefix}.approve-pass`])" :disabled="row.Status !== 1" @click="onApprovePass(row)">
                         <el-button type="success" size="small" plain :disabled="row.Status !== 1">
                           批准
                         </el-button>
                       </el-dropdown-item>
-                      <el-dropdown-item v-if="auth([`${router.currentRoute.value.meta.authPrefix}.approve-reject`])" :disabled="row.Status !== 1" @click="onApproveReject(row)">
+                      <el-dropdown-item v-if="!isDeletedRow(row) && auth([`${router.currentRoute.value.meta.authPrefix}.approve-reject`])" :disabled="row.Status !== 1" @click="onApproveReject(row)">
                         <el-button type="warning" size="small" plain :disabled="row.Status !== 1">
                           不批
                         </el-button>

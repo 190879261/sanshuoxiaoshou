@@ -160,6 +160,7 @@ public class Startup : AppStartup
 
         app.UseRouting();
         app.UseCorsAccessor();
+        app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {
             ContentTypeProvider = FS.GetFileExtensionContentTypeProvider(),//拓展MIME支持

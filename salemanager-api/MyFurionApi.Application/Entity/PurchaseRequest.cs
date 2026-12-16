@@ -171,5 +171,8 @@ public enum PurchaseStatusEnum
     审批通过,
 
     [Description("审批不通过")]
-    审批不通过
+    审批不通过,
+
+    [Description("已删除")]
+    已删除
 }

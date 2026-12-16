@@ -9,15 +9,55 @@ public class MaterialStockController : BaseApiController
     private readonly SqlSugarRepository<MaterialStock> _stockRepository;
     private readonly SqlSugarRepository<MaterialInfo> _materialInfoRepository;
     private readonly SqlSugarRepository<MaterialCategory> _categoryRepository;
+    private readonly SqlSugarRepository<MaterialStockFlow> _flowRepository;
+    private readonly SqlSugarRepository<OrderSale> _orderSaleRepository;
 
     public MaterialStockController(
         SqlSugarRepository<MaterialStock> stockRepository,
         SqlSugarRepository<MaterialInfo> materialInfoRepository,
-        SqlSugarRepository<MaterialCategory> categoryRepository)
+        SqlSugarRepository<MaterialCategory> categoryRepository,
+        SqlSugarRepository<MaterialStockFlow> flowRepository,
+        SqlSugarRepository<OrderSale> orderSaleRepository)
     {
         _stockRepository = stockRepository;
         _materialInfoRepository = materialInfoRepository;
         _categoryRepository = categoryRepository;
+        _flowRepository = flowRepository;
+        _orderSaleRepository = orderSaleRepository;
+    }
+
+    /// <summary>
+    /// 确保库存流水表已创建（幂等）
+    /// </summary>
+    private static bool _flowTableReady;
+    private void EnsureFlowTable()
+    {
+        if (_flowTableReady) return;
+        var createSql = @"
+CREATE TABLE IF NOT EXISTS materialstockflow (
+    Id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    CreatedTime DATETIME NULL,
+    UpdatedTime DATETIME NULL,
+    IsDeleted TINYINT NOT NULL DEFAULT 0,
+    CreatedUserId INT NULL,
+    CreatedUserName NVARCHAR(50) NULL,
+    UpdatedUserId INT NULL,
+    UpdatedUserName NVARCHAR(50) NULL,
+    MaterialInfoId INT NOT NULL DEFAULT 0,
+    MaterialName NVARCHAR(200) NULL,
+    MaterialCode NVARCHAR(50) NULL,
+    MaterialSpec NVARCHAR(200) NULL,
+    Unit NVARCHAR(50) NULL,
+    Quantity DECIMAL(18,2) NOT NULL DEFAULT 0,
+    BalanceQuantity DECIMAL(18,2) NOT NULL DEFAULT 0,
+    FlowType INT NOT NULL DEFAULT 1,
+    SourceType INT NOT NULL DEFAULT 1,
+    SourceId INT NOT NULL DEFAULT 0,
+    SourceCode NVARCHAR(50) NULL,
+    Remark NVARCHAR(500) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+        _flowRepository.Ado.ExecuteCommand(createSql);
+        _flowTableReady = true;
     }
 
     /// <summary>
@@ -194,5 +234,45 @@ CREATE TABLE IF NOT EXISTS materialstock (
         await SyncFromMaterialInfoAsync();
         var entity = await _stockRepository.FirstOrDefaultAsync(x => x.Id == id);
         return entity ?? new MaterialStock();
+    }
+
+    /// <summary>
+    /// 查询该库存关联的销售单（依据库存流水的销售出库记录）
+    /// </summary>
+    /// <param name="id">库存Id</param>
+    [HttpGet, Route("get/listbysale")]
+    [Permission("详情", "info")]
+    public async Task<List<OrderSale>> GetListBySale(int id)
+    {
+        EnsureFlowTable();
+        var stock = await _stockRepository.FirstOrDefaultAsync(x => x.Id == id);
+        if (stock == null) return [];
+
+        // 杂物库存没有关联原料，无法反查销售单
+        if (stock.MaterialInfoId <= 0) return [];
+
+        var saleOrderIds = _flowRepository.Ado.SqlQuery<int>(
+            $"SELECT DISTINCT SourceId FROM materialstockflow WHERE IsDeleted=0 AND SourceType={(int)StockFlowSourceEnum.销售出库} AND MaterialInfoId={stock.MaterialInfoId} AND SourceId>0");
+
+        if (saleOrderIds.Count == 0) return [];
+
+        var list = await _orderSaleRepository.ToListAsync(x => saleOrderIds.Contains(x.Id));
+        return list.OrderByDescending(x => x.OrderDate).Take(50).ToList();
+    }
+
+    /// <summary>
+    /// 查询该库存的变动流水（入库/出库记录）
+    /// </summary>
+    /// <param name="id">库存Id</param>
+    [HttpGet, Route("get/flow-list")]
+    [Permission("详情", "info")]
+    public async Task<List<MaterialStockFlow>> GetFlowList(int id)
+    {
+        EnsureFlowTable();
+        var stock = await _stockRepository.FirstOrDefaultAsync(x => x.Id == id);
+        if (stock == null) return [];
+
+        var list = await _flowRepository.ToListAsync(x => x.MaterialInfoId == stock.MaterialInfoId && x.IsDeleted == false);
+        return list.OrderByDescending(x => x.CreatedTime).Take(200).ToList();
     }
 }

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿using Furion.HttpRemote;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using System.Net.Http.Headers;
 using ClosedXML.Excel;
 
 namespace MyFurionApi.Application;
@@ -10,13 +10,11 @@ public class ExportService : IExportService, ITransient
 {
     private readonly ILogger<ExportService> _logger;
     private readonly IConfiguration _config;
-    private readonly IHttpRemoteService _remoteService;
 
-    public ExportService(ILogger<ExportService> logger, IConfiguration config, IHttpRemoteService remoteService)
+    public ExportService(ILogger<ExportService> logger, IConfiguration config)
     {
         _logger = logger;
         _config = config;
-        _remoteService = remoteService;
     }
 
     /// <summary>
@@ -32,40 +30,49 @@ public class ExportService : IExportService, ITransient
     {
         #region 文件准备
 
+        // 站点静态资源根目录 (wwwroot), 模板与导出文件都放在它下面
         var webRootPath = App.WebHostEnvironment.WebRootPath;
+        // 导出模板的物理路径, 例如 wwwroot/template/采购列表.xlsx
         var templatePath = Path.Combine(webRootPath, "template", templateName);
         if (!File.Exists(templatePath)) throw Oops.Oh("模板文件不存在");
-        var domain = _config.Get<string>(AppSettingsConst.DomainUrl);
-
+        // 导出文件相对目录 (对应浏览器访问地址), excel 与 pdf 分目录存放便于区分
         var saveFolder = Path.Combine("uploads", "export", "excel");
         var saveFolderPdf = Path.Combine("uploads", "export", "pdf");
+        // 导出文件物理目录, 首次导出时可能不存在, 需要提前创建
         var saveFolderIO = Path.Combine(webRootPath, saveFolder);
         var saveFolderPdfIO = Path.Combine(webRootPath, saveFolderPdf);
 
         if (!Directory.Exists(saveFolderIO)) Directory.CreateDirectory(saveFolderIO);
         if (!Directory.Exists(saveFolderPdfIO)) Directory.CreateDirectory(saveFolderPdfIO);
 
+        // 本次要生成的 excel: 相对路径用于返回给前端, 物理路径用于写文件
         var newFileRelative = Path.Combine("uploads", "export", "excel", $"{fileName}.xlsx");
         var newFileIOPath = Path.Combine(webRootPath, newFileRelative);
+        // 同名文件已存在时先删除, 否则 MiniExcel 追加写入会残留旧数据
         if (File.Exists(newFileIOPath)) File.Delete(newFileIOPath);
 
         #endregion
 
+        // 按模板填充数据生成 excel (MiniExcel 只支持 .xlsx 模板)
         await MiniExcelLibs.MiniExcel.SaveAsByTemplateAsync(newFileIOPath, templatePath, exportData);
 
+        // 统一返回相对路径 (以 / 开头), 由前端/网关按当前访问域名去取, 避免硬编码域名
         if (format.Equals("excel"))
         {
-            return domain + "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
+            // 只要 excel, 直接返回 excel 的相对地址 (分隔符转成 URL 用的 /)
+            return "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
         }
         else
         {
+            // 需要 pdf: 先在 excel 目录生成中间文件, 再转成 pdf 输出到 pdf 目录
             var pdfRelative = Path.Combine("uploads", "export", "pdf", $"{fileName}.pdf");
             var pdfIOPath = Path.Combine(webRootPath, pdfRelative);
 
+            // 转换成功返回 pdf 地址; 转换失败 (如 Gotenberg 不可用) 则降级返回 excel 地址
             if (await ExcelToPdf(newFileIOPath, pdfIOPath))
-                return domain + "/" + pdfRelative.Replace(Path.DirectorySeparatorChar, '/');
+                return "/" + pdfRelative.Replace(Path.DirectorySeparatorChar, '/');
             else
-                return domain + "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
+                return "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
         }
     }
 
@@ -85,8 +92,6 @@ public class ExportService : IExportService, ITransient
         var webRootPath = App.WebHostEnvironment.WebRootPath;
         var templatePath = Path.Combine(webRootPath, "template", templateName);
         if (!File.Exists(templatePath)) throw Oops.Oh("模板文件不存在");
-        var domain = _config.Get<string>(AppSettingsConst.DomainUrl);
-
         var saveFolder = Path.Combine("uploads", "export", "excel");
         var saveFolderPdf = Path.Combine("uploads", "export", "pdf");
         var saveFolderIO = Path.Combine(webRootPath, saveFolder);
@@ -126,7 +131,7 @@ public class ExportService : IExportService, ITransient
 
         if (format.Equals("excel"))
         {
-            return domain + "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
+            return "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
         }
         else
         {
@@ -134,9 +139,9 @@ public class ExportService : IExportService, ITransient
             var pdfIOPath = Path.Combine(webRootPath, pdfRelative);
 
             if (await ExcelToPdf(newFileIOPath, pdfIOPath))
-                return domain + "/" + pdfRelative.Replace(Path.DirectorySeparatorChar, '/');
+                return "/" + pdfRelative.Replace(Path.DirectorySeparatorChar, '/');
             else
-                return domain + "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
+                return "/" + newFileRelative.Replace(Path.DirectorySeparatorChar, '/');
         }
     }
 
@@ -248,20 +253,34 @@ public class ExportService : IExportService, ITransient
         {
             if (!File.Exists(excelPath)) return false;
             if (File.Exists(pdfPath)) File.Delete(pdfPath);
-            var url = $"{_config["PDFService:Host"]}/forms/libreoffice/convert";
-            var response = await _remoteService.PostAsync(url,
-                builder => builder
-                        .SetMultipartContent(multipart => multipart
-                        //.AddFormItem("","")
-                        .AddFileAsStream(excelPath, "files")
-                        ));
 
-            if (response.IsSuccessStatusCode)
+            var host = _config["PDFService:Host"];
+            if (string.IsNullOrWhiteSpace(host))
             {
-                var pdfBytes = await response.Content.ReadAsByteArrayAsync();
-                await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+                _logger.LogWarning("未配置 PDFService:Host，无法执行 Excel 转 PDF");
+                return false;
             }
-            return true;
+
+            var url = $"{host.TrimEnd('/')}/forms/libreoffice/convert";
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
+            using var content = new MultipartFormDataContent();
+            var fileBytes = await File.ReadAllBytesAsync(excelPath);
+            var fileContent = new ByteArrayContent(fileBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(fileContent, "files", Path.GetFileName(excelPath));
+
+            var response = await client.PostAsync(url, content);
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _logger.LogError("Excel转PDF失败，状态码：{StatusCode}，响应内容：{Error}", response.StatusCode, error);
+                return false;
+            }
+
+            var pdfBytes = await response.Content.ReadAsByteArrayAsync();
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            return File.Exists(pdfPath);
         }
         catch (Exception ex)
         {

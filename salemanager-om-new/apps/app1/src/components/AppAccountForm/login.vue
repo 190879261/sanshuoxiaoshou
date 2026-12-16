@@ -99,14 +99,14 @@ async function testAccount(account: string) {
         @submit="onSubmit"
       >
         <FaFormItem name="account">
-          <FaInput type="text" :placeholder="t('app.components.accountForm.login.form.account')" class="w-full">
+          <FaInput type="text" :placeholder="t('app.components.accountForm.login.form.account')" maxlength="11" class="w-full">
             <template #start>
               <FaIcon name="i-lucide:user" />
             </template>
           </FaInput>
         </FaFormItem>
         <FaFormItem name="password">
-          <FaInput type="password" :placeholder="t('app.components.accountForm.login.form.password')" maxlength="11" class="w-full">
+          <FaInput type="password" :placeholder="t('app.components.accountForm.login.form.password')" class="w-full">
             <template #start>
               <FaIcon name="i-lucide:lock" />
             </template>

@@ -1,0 +1,77 @@
+# ============================================================
+# 三硕销售管理系统 - Docker 编排
+#
+# 设计要点:
+#   1. 不包含 mysql: 两套环境共用 Windows 上已有的 MySQL, 数据天然一致
+#   2. 包含 gotenberg: 提供 Excel 转 PDF 能力 (PDF 导出依赖它, 仅内网调用, 不对外暴露)
+#   3. 使用 image: 而非 build:, 因此同一个文件在 Windows(构建) 和 Ubuntu(仅加载镜像)
+#      两台机器上都能直接 docker compose up -d
+#   4. 所有环境差异集中在 .env, 换机器只换 .env, 不改镜像
+#
+# 用法:
+#   Windows : docker compose up -d
+#   Ubuntu  : docker compose --env-file .env.ubuntu up -d
+# ============================================================
+
+name: sale
+
+services:
+  api:
+    image: sale-api:1.0
+    container_name: sale-api
+    environment:
+      TZ: Asia/Shanghai
+      ASPNETCORE_ENVIRONMENT: Production
+      # 数据库连接串 (覆盖镜像内 appsettings.json 的开发环境值)
+      ConnectionConfigs__0__ConnectionString: ${DB_CONNECTION_STRING}
+      # 导出文件/附件的下载域名, 必须是浏览器能访问到的入口地址
+      AppSettings__DomainUrl: ${PUBLIC_BASE_URL}
+      # 短 ID 的 WorkId, 两套环境必须不同, 否则会生成重复主键
+      AppSettings__YitterShortIdWorkId: ${SHORT_ID_WORK_ID}
+      # PDF 导出服务地址: 容器内通过服务名访问 gotenberg
+      PDFService__Host: http://gotenberg:3000
+    depends_on:
+      - gotenberg
+    volumes:
+      # 附件 + 导出文件: 两套环境必须指向同一份物理目录, 否则跨机打开是破图
+      # 使用长语法, 避免 Windows 盘符 (G:/...) 在短语法里被冒号截断
+      - type: bind
+        source: ${UPLOAD_DIR}
+        target: /app/wwwroot/uploads
+      # 文件日志
+      - type: bind
+        source: ${LOG_DIR}
+        target: /app/logs
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: sale-gotenberg
+    # 同时映射到宿主机 5924, 方便本机直接运行的后端 (appsettings 默认 127.0.0.1:5924) 调用
+    ports:
+      - "5924:3000"
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  web:
+    image: sale-web:1.0
+    container_name: sale-web
+    ports:
+      - "${WEB_PORT}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

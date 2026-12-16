@@ -148,7 +148,7 @@ onMounted(() => {
           <ElScrollbar>
             <div class="myTree-new">
               <el-tree ref="treeRef" :data="treeListData" :props="TreeEleProps" node-key="Id" empty-text="暂无数据" :expand-on-click-node="false" accordion @node-click="onTreeNodeClick">
-                <template #default="{ node, data }">
+                <template #default="{ node }">
                   <div class="custom-tree-node">
                     <div class="label" :title="node.label">
                       {{ node.label }}
@@ -185,7 +185,7 @@ onMounted(() => {
               </el-button>
               <el-button type="warning" @click="onExportAll">
                 <template #icon>
-                  <FaIcon name="i-ep:download-filled" />
+                  <FaIcon name="i-ep:files" />
                 </template>
                 导出全部
               </el-button>

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿using ClosedXML.Excel;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using ClosedXML.Excel;
 
 namespace MyFurionApi.Application.Controller;
 
@@ -10,15 +10,18 @@ public class OrderSaleController : BaseApiController
 {
     private readonly ILogger<OrderSaleController> _logger;
     private readonly ISysDirectoryService _sysDirectoryService;
+    private readonly IStockService _stockService;
     private readonly SqlSugarRepository<OrderSale> _orderSaleRepository;
     private readonly string _logPath = "销售管理 - 销售单";
     private readonly string _logHandler = "销售单";
 
     public OrderSaleController(ILogger<OrderSaleController> logger, ISysDirectoryService sysDirectoryService,
+        IStockService stockService,
         SqlSugarRepository<OrderSale> orderSaleRepository)
     {
         _logger = logger;
         _sysDirectoryService = sysDirectoryService;
+        _stockService = stockService;
         _orderSaleRepository = orderSaleRepository;
     }
 
@@ -83,6 +86,10 @@ public class OrderSaleController : BaseApiController
     {
         await _orderSaleRepository.UpdateAuditAsync(req, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()), "Code");
 
+        // 销售单被修改后重新计算库存（冲销旧出库记录，按新明细扣减）
+        if (req.OrderType == OrderSaleType.销售单)
+            await _stockService.ResyncSaleOrderAsync(req);
+
         return "修改成功";
     }
 
@@ -95,6 +102,15 @@ public class OrderSaleController : BaseApiController
     public async Task<string> Delete(string ids)
     {
         var idList = ids.SplitWithComma().ConvertIntList();
+
+        // 销售单删除时把已扣减的库存补回
+        var saleOrders = await _orderSaleRepository.ToListAsync(x => idList.Contains(x.Id) && x.OrderType == OrderSaleType.销售单);
+        foreach (var order in saleOrders)
+        {
+            order.ItemList = [];
+            await _stockService.ResyncSaleOrderAsync(order);
+        }
+
         await _orderSaleRepository.DeleteWithSoftAuditAsync(idList, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
         return "删除成功";
     }

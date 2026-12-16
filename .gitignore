@@ -40,3 +40,12 @@ Thumbs.db
 # === 工具 tools ===
 tools/**/bin/
 tools/**/obj/
+
+# === 敏感配置（禁止提交到仓库）===
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+
+# === 根目录临时调试脚本（用完即删）===
+/_*.py
+/_*.txt

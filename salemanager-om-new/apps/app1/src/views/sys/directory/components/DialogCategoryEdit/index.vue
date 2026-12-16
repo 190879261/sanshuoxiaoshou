@@ -177,9 +177,19 @@ onMounted(() => {
                 <el-input v-model="formData.Name" type="text" size="large" clearable placeholder="请输入" />
               </el-form-item>
             </el-col>
-            <el-col v-if="formData.Id > 0" :span="24">
+            <el-col :span="24">
               <el-form-item label="字典编码" prop="Code">
-                <el-input v-model="formData.Code" type="text" size="large" clearable placeholder="请输入" />
+                <el-input v-model="formData.Code" type="text" size="large" clearable placeholder="请输入，创建后不可修改" :disabled="formData.Id > 0" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="24">
+              <el-form-item label="排序号" prop="OrderNo">
+                <el-input v-model="formData.OrderNo" type="text" size="large" clearable placeholder="请输入" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="24">
+              <el-form-item label="状态" prop="Status">
+                <el-switch v-model="formData.Status" :inline-prompt="true" inactive-text="禁用" active-text="启用" />
               </el-form-item>
             </el-col>
           </el-row>

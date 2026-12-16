@@ -6,10 +6,13 @@
 public class SysDirectoryService : ISysDirectoryService, ITransient
 {
     private readonly SqlSugarRepository<SysDirectoryItemFullInfo> _sysDirectoryItemFullInfoRepository;
+    private readonly SqlSugarRepository<SysDirectoryCategory> _sysDirectoryCategoryRepository;
 
-    public SysDirectoryService(SqlSugarRepository<SysDirectoryItemFullInfo> sysDirectoryItemFullInfoRepository)
+    public SysDirectoryService(SqlSugarRepository<SysDirectoryItemFullInfo> sysDirectoryItemFullInfoRepository,
+        SqlSugarRepository<SysDirectoryCategory> sysDirectoryCategoryRepository)
     {
         _sysDirectoryItemFullInfoRepository = sysDirectoryItemFullInfoRepository;
+        _sysDirectoryCategoryRepository = sysDirectoryCategoryRepository;
     }
 
     /// <summary>
@@ -20,7 +23,18 @@ public class SysDirectoryService : ISysDirectoryService, ITransient
     public async Task<List<dynamic>> BuildEnumList(params string[] codes)
     {
         if (codes.Length == 0) return null;
-        var allDirectoryList = await _sysDirectoryItemFullInfoRepository.Where(x => x.Status && codes.Contains(x.CategoryCode)).ToListAsync();
+
+        //只取已启用的字典分类下的字典项
+        var enabledCategoryIdList = await _sysDirectoryCategoryRepository.Entities
+                                            .Where(x => x.Status)
+                                            .Select(x => x.Id)
+                                            .ToListAsync();
+        var allDirectoryList = enabledCategoryIdList.Count > 0
+            ? await _sysDirectoryItemFullInfoRepository
+                        .Where(x => x.Status && codes.Contains(x.CategoryCode) && enabledCategoryIdList.Contains(x.CategoryId))
+                        .ToListAsync()
+            : new List<SysDirectoryItemFullInfo>();
+
         var resultList = new List<dynamic>();
 
         for (int i = 0; i < codes.Length; i++)

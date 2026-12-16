@@ -1,4 +1,4 @@
-﻿using Furion.HttpRemote;
+﻿using System.Net.Http.Headers;
 
 namespace MyFurionApi.Application;
 
@@ -9,13 +9,11 @@ public class PDFService : IPDFService, ITransient
 {
     private readonly ILogger<PDFService> _logger;
     private readonly IConfiguration _config;
-    private readonly IHttpRemoteService _remoteService;
 
-    public PDFService(ILogger<PDFService> logger, IConfiguration config, IHttpRemoteService remoteService)
+    public PDFService(ILogger<PDFService> logger, IConfiguration config)
     {
         _logger = logger;
         _config = config;
-        _remoteService = remoteService;
     }
 
     /// <summary>
@@ -33,20 +31,34 @@ public class PDFService : IPDFService, ITransient
         {
             if (!File.Exists(excelPath)) return false;
             if (File.Exists(pdfPath)) File.Delete(pdfPath);
-            var url = $"{_config["PDFService:Host"]}/forms/libreoffice/convert";
-            var response = await _remoteService.PostAsync(url,
-                builder => builder
-                        .SetMultipartContent(multipart => multipart
-                        //.AddFormItem("","")
-                        .AddFileAsStream(excelPath, "files")
-                        ));
 
-            if (response.IsSuccessStatusCode)
+            var host = _config["PDFService:Host"];
+            if (string.IsNullOrWhiteSpace(host))
             {
-                var pdfBytes = await response.Content.ReadAsByteArrayAsync();
-                await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+                _logger.LogWarning("未配置 PDFService:Host，无法执行 Excel 转 PDF");
+                return false;
             }
-            return true;
+
+            var url = $"{host.TrimEnd('/')}/forms/libreoffice/convert";
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
+            using var content = new MultipartFormDataContent();
+            var fileBytes = await File.ReadAllBytesAsync(excelPath);
+            var fileContent = new ByteArrayContent(fileBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(fileContent, "files", Path.GetFileName(excelPath));
+
+            var response = await client.PostAsync(url, content);
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                _logger.LogError("Excel转PDF失败，状态码：{StatusCode}，响应内容：{Error}", response.StatusCode, error);
+                return false;
+            }
+
+            var pdfBytes = await response.Content.ReadAsByteArrayAsync();
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            return File.Exists(pdfPath);
         }
         catch (Exception ex)
         {

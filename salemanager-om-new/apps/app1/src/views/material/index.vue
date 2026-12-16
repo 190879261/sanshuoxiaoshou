@@ -142,21 +142,53 @@ function onItemDelete(id?: number) {
     useFaToast().warning('请先选择需要删除的数据！')
     return
   }
-  useFaModal().confirm({
-    title: '确认信息',
-    content: '确定要删除吗？',
-    onConfirm: () => {
-      api.delete('api/MaterialInfo/Delete', { params: { ids: ids.join(',') } }).then((res: any) => {
-        if (res.Succeeded) {
-          useFaToast().success(res.Data)
-          currentChange()
-        }
-        else {
-          useFaToast().error(res.Data)
-        }
+
+  // 先校验这些原料在库存中是否还有数量
+  api.get('api/MaterialInfo/get/stock-check', { params: { ids: ids.join(',') } }).then((res: any) => {
+    if (!res.Succeeded) {
+      useFaToast().error(res.Data)
+      return
+    }
+    const stockList: any[] = res.Data ?? []
+    if (stockList.length === 0) {
+      // 没有库存，直接软删除原料
+      useFaModal().confirm({
+        title: '确认信息',
+        content: '确定要删除吗？',
+        onConfirm: () => doItemDelete(ids, 'soft'),
+        onCancel: () => {},
       })
-    },
-    onCancel: () => {},
+      return
+    }
+
+    // 有库存，弹出三选项确认框
+    const detailText = stockList
+      .map((item: any) => `「${item.Name}」库存内还有 ${Number(item.Quantity).toFixed(2)}${item.Unit || ''}`)
+      .join('；')
+    deleteConfirmOption.value.ids = ids
+    deleteConfirmOption.value.content = `${detailText}，请确认删除原料`
+    deleteConfirmOption.value.visible = true
+  }).catch(() => {
+    useFaToast().error('库存校验失败，请稍后重试')
+  })
+}
+
+const deleteConfirmOption = ref({
+  visible: false,
+  ids: [] as number[],
+  content: '',
+})
+
+function doItemDelete(ids: number[], mode: 'clear' | 'soft') {
+  api.delete('api/MaterialInfo/Delete', { params: { ids: ids.join(','), mode } }).then((res: any) => {
+    deleteConfirmOption.value.visible = false
+    if (res.Succeeded) {
+      useFaToast().success(res.Data)
+      currentChange()
+    }
+    else {
+      useFaToast().error(res.Data)
+    }
   })
 }
 
@@ -368,11 +400,11 @@ onMounted(() => {
             <el-table-column label="创建时间" prop="CreatedTime" :formatter="(_row, _column, cellValue, _index) => { return dayjs(cellValue).format('YYYY-MM-DD HH:mm') }" width="160" align="center" sortable="custom" show-overflow-tooltip />
             <el-table-column label="修改人" prop="UpdatedUserName" width="120" align="center" sortable="custom" show-overflow-tooltip />
             <el-table-column label="修改时间" prop="UpdatedTime" :formatter="(_row, _column, cellValue, _index) => { return dayjs(cellValue).format('YYYY-MM-DD HH:mm') }" width="160" align="center" sortable="custom" show-overflow-tooltip />
-            <el-table-column label="操作" width="100" align="center" fixed="right">
+            <el-table-column label="操作" width="160" align="center" fixed="right">
               <template #default="{ row }">
-                <!-- <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.delete`" type="danger" size="small" plain @click="onItemDelete(row.Id)">
+                <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.delete`" type="danger" size="small" plain @click="onItemDelete(row.Id)">
                   删除
-                </el-button> -->
+                </el-button>
                 <el-button v-auth="`${router.currentRoute.value.meta.authPrefix}.edit`" type="primary" size="small" plain @click="onItemEdit(row.Id)">
                   编辑
                 </el-button>
@@ -387,5 +419,28 @@ onMounted(() => {
     <el-image-viewer v-if="imagesPreviewOptions.visible" :url-list="imagesPreviewOptions.srcList" :initial-index="imagesPreviewOptions.index" @close="imagesPreviewOptions.visible = false" />
     <DialogContentEdit v-if="dialogContentEditOption.visible" v-model="dialogContentEditOption.visible" :data-id="dialogContentEditOption.dataId" :default-category-id="dialogContentEditOption.categoryId" @ok="getDataList()" />
     <DialogTreeEdit v-if="dialogTreeEditOption.visible" v-model="dialogTreeEditOption.visible" :data-id="dialogTreeEditOption.dataId" :default-p-id="dialogTreeEditOption.parentId" @ok="getTreeList()" />
+
+    <el-dialog v-model="deleteConfirmOption.visible" title="删除原料确认" width="480px" :close-on-click-modal="false" append-to-body>
+      <div class="text-[15px] leading-7">
+        {{ deleteConfirmOption.content }}
+      </div>
+      <template #footer>
+        <el-tooltip content="删除原料以及库存，库存记录等会直接清零并消失" placement="top">
+          <el-button type="danger" @click="doItemDelete(deleteConfirmOption.ids, 'clear')">
+            确认
+          </el-button>
+        </el-tooltip>
+        <el-tooltip content="只删除原料，不删除库存" placement="top">
+          <el-button type="warning" @click="doItemDelete(deleteConfirmOption.ids, 'soft')">
+            软删除
+          </el-button>
+        </el-tooltip>
+        <el-tooltip content="不删除任何" placement="top">
+          <el-button @click="deleteConfirmOption.visible = false">
+            取消
+          </el-button>
+        </el-tooltip>
+      </template>
+    </el-dialog>
   </div>
 </template>

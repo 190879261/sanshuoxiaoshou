@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿namespace MyFurionApi.Application.Controller;
 
 /// <summary>
 /// 原料信息
@@ -8,15 +8,18 @@ public class MaterialInfoController : BaseApiController
 {
     private readonly ILogger<MaterialInfoController> _logger;
     private readonly ICommonFuncService _commonFuncService;
+    private readonly IStockService _stockService;
     private readonly SqlSugarRepository<MaterialInfo> _materialInfoRepository;
     private readonly string _logPath = "原料管理 - 原料信息";
     private readonly string _logHandler = "原料信息";
 
     public MaterialInfoController(ILogger<MaterialInfoController> logger, ICommonFuncService commonFuncService,
+        IStockService stockService,
         SqlSugarRepository<MaterialInfo> materialInfoRepository)
     {
         _logger = logger;
         _commonFuncService = commonFuncService;
+        _stockService = stockService;
         _materialInfoRepository = materialInfoRepository;
     }
 
@@ -74,16 +77,50 @@ public class MaterialInfoController : BaseApiController
     }
 
     /// <summary>
+    /// 删除前校验库存（返回仍有库存的原料数量与单位）
+    /// </summary>
+    /// <param name="ids">原料Id，多个用逗号分隔</param>
+    /// <returns></returns>
+    [HttpGet, Route("get/stock-check")]
+    [Permission("查看", "show")]
+    public async Task<List<MaterialStockCheckOutput>> GetStockCheck(string ids)
+    {
+        var idList = ids.SplitWithComma().ConvertIntList();
+        if (idList.Count == 0) return new List<MaterialStockCheckOutput>();
+
+        var materials = await _materialInfoRepository.ToListAsync(x => idList.Contains(x.Id));
+        var result = new List<MaterialStockCheckOutput>();
+        foreach (var item in materials)
+        {
+            var quantity = await _stockService.GetStockQuantityAsync(item.Id);
+            if (quantity <= 0) continue;
+            result.Add(new MaterialStockCheckOutput
+            {
+                Id = item.Id,
+                Name = item.Name,
+                Unit = item.Unit,
+                Quantity = quantity,
+            });
+        }
+        return result;
+    }
+
+    /// <summary>
     /// 删除
     /// </summary>
     /// <param name="ids"></param>
+    /// <param name="mode">soft=仅删除原料（默认），clear=删除原料并清零库存</param>
     /// <returns></returns>
     [HttpDelete, UnitOfWork, Permission("删除", "delete")]
-    public async Task<string> Delete(string ids)
+    public async Task<string> Delete(string ids, string mode = "soft")
     {
         var idList = ids.SplitWithComma().ConvertIntList();
+
+        if (mode == "clear")
+            await _stockService.ClearStockAsync(idList);
+
         await _materialInfoRepository.DeleteWithSoftAuditAsync(idList, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
-        return "删除成功";
+        return mode == "clear" ? "删除成功，库存已清零" : "删除成功";
     }
 
     /// <summary>
@@ -130,4 +167,30 @@ public class MaterialInfoController : BaseApiController
     public void BCC() { }
 
     #endregion
+}
+
+/// <summary>
+/// 原料删除前库存校验结果
+/// </summary>
+public class MaterialStockCheckOutput
+{
+    /// <summary>
+    /// 原料Id
+    /// </summary>
+    public int Id { get; set; }
+
+    /// <summary>
+    /// 原料名称
+    /// </summary>
+    public string Name { get; set; }
+
+    /// <summary>
+    /// 库存数量
+    /// </summary>
+    public decimal Quantity { get; set; }
+
+    /// <summary>
+    /// 单位
+    /// </summary>
+    public string Unit { get; set; }
 }

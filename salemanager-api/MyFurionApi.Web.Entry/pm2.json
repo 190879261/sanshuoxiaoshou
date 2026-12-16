@@ -1,7 +1,8 @@
 {
   "apps": {
-    "name": "BinLoation-Api",
+    "name": "sale-api",
     "script": "dotnet",
+    "cwd": "G:\\项目代码\\三硕销售平台\\salemanager-api\\MyFurionApi.Web.Entry",
     "exec_mode": "fork",
     "error_file": "logs/err.log",
     "out_file": "logs/out.log",
@@ -12,8 +13,8 @@
     "autorestart": true,
     "restart_delay": "60",
     "args": [
-      "BinLoation.Web.Entry.dll",
-      "--urls=http://*:8010"
+      "MyFurionApi.Web.Entry.dll",
+      "--urls=http://*:6600"
     ],
     "env": {
       "ASPNETCORE_ENVIRONMENT": "Production"

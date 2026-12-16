@@ -8,27 +8,24 @@ public class PurchaseRequestController : BaseApiController
 {
     private readonly ILogger<PurchaseRequestController> _logger;
     private readonly ICommonFuncService _commonFuncService;
+    private readonly IStockService _stockService;
     private readonly SqlSugarRepository<PurchaseRequest> _purchaseRequestRepository;
-    private readonly SqlSugarRepository<MaterialStock> _stockRepository;
-    private readonly SqlSugarRepository<MaterialInfo> _materialInfoRepository;
-    private readonly SqlSugarRepository<MaterialCategory> _categoryRepository;
+    private readonly SqlSugarRepository<PurchaseApproveHistory> _historyRepository;
     private readonly string _logPath = "采购管理 - 采购申请";
     private readonly string _logHandler = "采购申请";
 
     public PurchaseRequestController(
         ILogger<PurchaseRequestController> logger,
         ICommonFuncService commonFuncService,
+        IStockService stockService,
         SqlSugarRepository<PurchaseRequest> purchaseRequestRepository,
-        SqlSugarRepository<MaterialStock> stockRepository,
-        SqlSugarRepository<MaterialInfo> materialInfoRepository,
-        SqlSugarRepository<MaterialCategory> categoryRepository)
+        SqlSugarRepository<PurchaseApproveHistory> historyRepository)
     {
         _logger = logger;
         _commonFuncService = commonFuncService;
+        _stockService = stockService;
         _purchaseRequestRepository = purchaseRequestRepository;
-        _stockRepository = stockRepository;
-        _materialInfoRepository = materialInfoRepository;
-        _categoryRepository = categoryRepository;
+        _historyRepository = historyRepository;
     }
 
     private void EnsureTableMigration()
@@ -47,144 +44,61 @@ public class PurchaseRequestController : BaseApiController
         catch { }
     }
 
+    /// <summary>
+    /// 确保审批历史表已创建（幂等）
+    /// </summary>
+    private static bool _historyTableReady;
+    private void EnsureHistoryTable()
+    {
+        if (_historyTableReady) return;
+        var createSql = @"
+CREATE TABLE IF NOT EXISTS purchaseapprovehistory (
+    Id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    CreatedTime DATETIME NULL,
+    UpdatedTime DATETIME NULL,
+    IsDeleted TINYINT NOT NULL DEFAULT 0,
+    CreatedUserId INT NULL,
+    CreatedUserName NVARCHAR(50) NULL,
+    UpdatedUserId INT NULL,
+    UpdatedUserName NVARCHAR(50) NULL,
+    PurchaseRequestId INT NOT NULL DEFAULT 0,
+    ActionName NVARCHAR(50) NULL,
+    Status INT NOT NULL DEFAULT 1,
+    ApproverName NVARCHAR(50) NULL,
+    ApproveTime DATETIME NULL,
+    ApproveOpinion NVARCHAR(500) NULL,
+    Remark NVARCHAR(500) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+        _historyRepository.Ado.ExecuteCommand(createSql);
+        _historyTableReady = true;
+    }
+
+    /// <summary>
+    /// 写入一条审批历史
+    /// </summary>
+    private async Task AddApproveHistoryAsync(int purchaseRequestId, string actionName, PurchaseStatusEnum status,
+        string approverName, DateTime? approveTime, string opinion, string remark = null)
+    {
+        EnsureHistoryTable();
+        await _historyRepository.InsertAsync(new PurchaseApproveHistory
+        {
+            PurchaseRequestId = purchaseRequestId,
+            ActionName = actionName,
+            Status = status,
+            ApproverName = approverName,
+            ApproveTime = approveTime,
+            ApproveOpinion = opinion,
+            Remark = remark,
+            CreatedTime = DateTime.Now,
+            CreatedUserId = CurrentUserId,
+            CreatedUserName = CurrentUserName,
+        });
+    }
+
     private static string MySqlEscape(string val)
     {
         if (string.IsNullOrEmpty(val)) return "";
         return val.Replace("\\", "\\\\").Replace("'", "\\'").Replace("\"", "\\\"");
-    }
-
-    /// <summary>
-    /// 确保"杂物"分类存在于原料分类表中（匹配不到的采购归入此类）
-    /// </summary>
-    private async Task<int> EnsureZawuCategoryAsync()
-    {
-        var zawuCat = await _categoryRepository.FirstOrDefaultAsync(x => x.Name == "杂物" && x.IsDeleted == false);
-        if (zawuCat != null) return zawuCat.Id;
-
-        var rootCount = await _categoryRepository.CountAsync(x => x.ParentId == 0 && x.IsDeleted == false);
-        var orderNo = (rootCount + 1).ToString("D2");
-        var now = DateTime.Now;
-        var uid = CurrentUserId;
-        var uname = MySqlEscape(CurrentUserName ?? "system");
-
-        var insertSql = $@"INSERT INTO materialcategory (
-            Code, Name, OrderNo, ParentId, ParentName, FullId, FullName, FullOrderNo, LevelNo, Status,
-            CreatedTime, IsDeleted, CreatedUserId, CreatedUserName
-        ) VALUES (
-            'ZAWU','杂物','{orderNo}',0,'','000{rootCount + 1}','杂物','000{rootCount + 1}',1,1,
-            '{now:yyyy-MM-dd HH:mm:ss}',0,{uid},'{uname}'
-        );";
-
-        _categoryRepository.Ado.ExecuteCommand(insertSql);
-        return await _categoryRepository.Ado.GetIntAsync("SELECT LAST_INSERT_ID()");
-    }
-
-    /// <summary>
-    /// 审批通过后，自动将采购数量更新到原料库存
-    /// </summary>
-    private async Task AutoSyncToStockAsync(PurchaseRequest req)
-    {
-        if (req.Quantity <= 0) return;
-
-        MaterialInfo matchedMaterial = null;
-
-        if (req.MaterialInfoId.HasValue && req.MaterialInfoId.Value > 0)
-        {
-            matchedMaterial = await _materialInfoRepository.FirstOrDefaultAsync(x => x.Id == req.MaterialInfoId.Value && x.IsDeleted == false);
-        }
-
-        if (matchedMaterial == null && !string.IsNullOrEmpty(req.RawCode))
-        {
-            matchedMaterial = await _materialInfoRepository.FirstOrDefaultAsync(x => x.IsDeleted == false && x.Code == req.RawCode);
-        }
-
-        if (matchedMaterial == null)
-        {
-            matchedMaterial = await _materialInfoRepository.FirstOrDefaultAsync(x =>
-                x.IsDeleted == false &&
-                (x.CategoryName == req.RawCategory || x.Name == req.Title) &&
-                (string.IsNullOrEmpty(req.Spec) || x.Spec == req.Spec));
-        }
-
-        if (matchedMaterial != null)
-        {
-            var stock = await _stockRepository.FirstOrDefaultAsync(x => x.MaterialInfoId == matchedMaterial.Id && x.IsDeleted == false);
-            if (stock != null)
-            {
-                stock.Quantity += req.Quantity;
-                stock.UpdatedTime = DateTime.Now;
-                stock.UpdatedUserId = CurrentUserId;
-                stock.UpdatedUserName = CurrentUserName;
-                await _stockRepository.UpdateAsync(stock);
-            }
-            else
-            {
-                var allCategories = await _categoryRepository.ToListAsync(x => x.IsDeleted == false);
-                var catMap = allCategories.ToDictionary(c => c.Id, c => new { c.FullId, c.Name });
-                catMap.TryGetValue(matchedMaterial.CategoryId, out var cat);
-                var now = DateTime.Now;
-                var uid = CurrentUserId;
-                var uname = MySqlEscape(CurrentUserName);
-
-                var insertSql = $@"INSERT INTO materialstock (
-                    CreatedTime, IsDeleted, CreatedUserId, CreatedUserName,
-                    MaterialInfoId, Name, Code, Spec, CategoryId, CategoryName, FullId,
-                    Quantity, Unit, Brand, PurchasePrice, Status, Remark
-                ) VALUES (
-                    '{now:yyyy-MM-dd HH:mm:ss}',0,{uid},'{uname}',
-                    {matchedMaterial.Id},'{MySqlEscape(matchedMaterial.Name)}','{MySqlEscape(matchedMaterial.Code)}','{MySqlEscape(matchedMaterial.Spec)}',
-                    {matchedMaterial.CategoryId},'{MySqlEscape(cat?.Name ?? matchedMaterial.CategoryName)}','{MySqlEscape(cat?.FullId ?? "")}',
-                    {req.Quantity},'{MySqlEscape(req.Unit ?? matchedMaterial.Unit)}','{MySqlEscape(matchedMaterial.Brand)}',
-                    {matchedMaterial.PurchasePrice.ToString("0.00")},
-                    {(matchedMaterial.Status ? 1 : 0)},'{MySqlEscape(matchedMaterial.Remark)}'
-                );";
-                _stockRepository.Ado.ExecuteCommand(insertSql);
-            }
-        }
-        else
-        {
-            var zawuCatId = await EnsureZawuCategoryAsync();
-            var zawuCat = await _categoryRepository.FirstOrDefaultAsync(x => x.Id == zawuCatId);
-            var now = DateTime.Now;
-            var uid = CurrentUserId;
-            var uname = MySqlEscape(CurrentUserName);
-            var code = $"PO{now:yyyyMMddHHmmss}{new Random().Next(100, 999)}";
-            var quantity = req.Quantity;
-            var unit = MySqlEscape(req.Unit ?? "个");
-            var title = MySqlEscape(req.Title ?? "");
-            var spec = MySqlEscape(req.Spec ?? "");
-            var rawCategory = MySqlEscape(req.RawCategory ?? "");
-            var remark = MySqlEscape($"采购申请自动生成：{req.Code}");
-            var fullId = MySqlEscape(zawuCat?.FullId ?? $"000{zawuCatId}");
-            var catName = MySqlEscape(zawuCat?.Name ?? "杂物");
-
-            var existing = await _stockRepository.FirstOrDefaultAsync(x =>
-                x.MaterialInfoId == 0 && x.CategoryId == zawuCatId &&
-                x.Spec == req.Spec && x.IsDeleted == false);
-
-            if (existing != null)
-            {
-                existing.Quantity += req.Quantity;
-                existing.UpdatedTime = DateTime.Now;
-                existing.UpdatedUserId = CurrentUserId;
-                existing.UpdatedUserName = CurrentUserName;
-                await _stockRepository.UpdateAsync(existing);
-            }
-            else
-            {
-                var insertSql = $@"INSERT INTO materialstock (
-                    CreatedTime, IsDeleted, CreatedUserId, CreatedUserName,
-                    MaterialInfoId, Name, Code, Spec, CategoryId, CategoryName, FullId,
-                    Quantity, Unit, Brand, PurchasePrice, Status, Remark
-                ) VALUES (
-                    '{now:yyyy-MM-dd HH:mm:ss}',0,{uid},'{uname}',
-                    0,'{title}','{code}','{spec}',
-                    {zawuCatId},'{catName}','{fullId}',
-                    {quantity},'{unit}','',0,1,'{remark}'
-                );";
-                _stockRepository.Ado.ExecuteCommand(insertSql);
-            }
-        }
     }
 
     /// <summary>
@@ -196,7 +110,10 @@ public class PurchaseRequestController : BaseApiController
     {
         EnsureTableMigration();
 
-        var query = _purchaseRequestRepository.AsQueryable().Where(x => x.IsDeleted == false);
+        // 已审批单删除后不消失，仅标记为"已删除"，因此这里需要跳过软删除过滤器
+        var query = _purchaseRequestRepository.AsQueryable()
+            .ClearFilter()
+            .Where(x => x.IsDeleted == false || x.Status == PurchaseStatusEnum.已删除);
 
         if (!string.IsNullOrWhiteSpace(req.Code))
             query = query.Where(x => x.Code.Contains(req.Code));
@@ -262,7 +179,7 @@ public class PurchaseRequestController : BaseApiController
     public async Task<PurchaseRequest> GetInfo(int id)
     {
         EnsureTableMigration();
-        var entity = await _purchaseRequestRepository.FirstOrDefaultAsync(x => x.Id == id);
+        var entity = await _purchaseRequestRepository.AsQueryable().ClearFilter().FirstAsync(x => x.Id == id);
         if (entity == null) entity = new PurchaseRequest();
         return entity;
     }
@@ -303,31 +220,79 @@ public class PurchaseRequestController : BaseApiController
         if (req.Status == PurchaseStatusEnum.审批通过)
         {
             req.Id = id;
-            await AutoSyncToStockAsync(req);
+            await _stockService.SyncPurchaseStockAsync(req);
+            await AddApproveHistoryAsync(id, "添加并审批通过", PurchaseStatusEnum.审批通过,
+                CurrentUserName, now, "超级管理员直接审批");
         }
 
         return "添加成功";
     }
 
     /// <summary>
-    /// 更新
+    /// 更新（已审批的单据修改后会保存历史审批记录，并重新回到审批中状态）
     /// </summary>
     [HttpPost, Route("edit"), Permission("修改", "edit")]
     [UnitOfWork]
     public async Task<string> Update(PurchaseRequest req)
     {
         EnsureTableMigration();
+
+        var old = await _purchaseRequestRepository.FirstOrDefaultAsync(x => x.Id == req.Id);
+        if (old == null) throw Oops.Bah("数据不存在");
+
+        var needReApprove = old.Status == PurchaseStatusEnum.审批通过 || old.Status == PurchaseStatusEnum.审批不通过;
+
+        if (needReApprove)
+        {
+            // 保存修改前的审批记录
+            await AddApproveHistoryAsync(old.Id, "修改前审批记录", old.Status,
+                old.ApproverName, old.ApproveTime, old.ApproveOpinion,
+                $"单据被 {CurrentUserName} 修改，原审批信息已归档");
+
+            req.Status = PurchaseStatusEnum.审批中;
+            req.ApproverId = 0;
+            req.ApproverName = "";
+            req.ApproveTime = null;
+            req.ApproveOpinion = "";
+        }
+
         await _purchaseRequestRepository.UpdateAuditAsync(req, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()), "Code");
+
+        // 原本已入库的单据被修改，按新数量重新同步库存
+        if (old.Status == PurchaseStatusEnum.审批通过)
+            await _stockService.SyncPurchaseStockAsync(req);
+
         return "修改成功";
     }
 
     /// <summary>
-    /// 删除
+    /// 删除（已审批的单据删除后仍然展示，状态标记为"已删除"）
     /// </summary>
     [HttpDelete, UnitOfWork, Permission("删除", "delete")]
     public async Task<string> Delete(string ids)
     {
         var idList = ids.SplitWithComma().ConvertIntList();
+
+        var existList = await _purchaseRequestRepository.ToListAsync(x => idList.Contains(x.Id));
+        foreach (var req in existList)
+        {
+            await _stockService.RevertPurchaseStockAsync(req);
+        }
+
+        var approvedList = existList.Where(x => x.Status == PurchaseStatusEnum.审批通过).ToList();
+
+        if (approvedList.Count > 0)
+        {
+            var approvedIds = approvedList.Select(x => x.Id).ToList();
+            await _purchaseRequestRepository.UpdateAuditAsync(x => new PurchaseRequest()
+            {
+                Status = PurchaseStatusEnum.已删除,
+                UpdatedTime = DateTime.Now,
+                UpdatedUserId = CurrentUserId,
+                UpdatedUserName = CurrentUserName
+            }, x => approvedIds.Contains(x.Id), new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
+        }
+
         await _purchaseRequestRepository.DeleteWithSoftAuditAsync(idList, new LogAction(_logPath, _logHandler, CommonHelper.GetClientType()));
         return "删除成功";
     }
@@ -365,7 +330,9 @@ public class PurchaseRequestController : BaseApiController
             ClientType = CommonHelper.GetClientType(),
         });
 
-        await AutoSyncToStockAsync(model);
+        await _stockService.SyncPurchaseStockAsync(model);
+        await AddApproveHistoryAsync(id, "审批通过", PurchaseStatusEnum.审批通过,
+            CurrentUserName, DateTime.Now, opinion);
 
         return "审批通过";
     }
@@ -402,6 +369,11 @@ public class PurchaseRequestController : BaseApiController
             ExtraInfo = $"审批不通过，审批意见：{opinion}",
             ClientType = CommonHelper.GetClientType(),
         });
+
+        await AddApproveHistoryAsync(id, "审批不通过", PurchaseStatusEnum.审批不通过,
+            CurrentUserName, DateTime.Now, opinion);
+
+        await _stockService.RevertPurchaseStockAsync(model);
 
         return "审批不通过";
     }
@@ -450,28 +422,30 @@ public class PurchaseRequestController : BaseApiController
         int matched = 0, unmatched = 0;
         foreach (var req in approvedList)
         {
-            MaterialInfo matchedMaterial = null;
-            if (req.MaterialInfoId.HasValue && req.MaterialInfoId.Value > 0)
-                matchedMaterial = await _materialInfoRepository.FirstOrDefaultAsync(x => x.Id == req.MaterialInfoId.Value && x.IsDeleted == false);
-            if (matchedMaterial == null && !string.IsNullOrEmpty(req.RawCode))
-                matchedMaterial = await _materialInfoRepository.FirstOrDefaultAsync(x => x.IsDeleted == false && x.Code == req.RawCode);
-            if (matchedMaterial == null)
-                matchedMaterial = await _materialInfoRepository.FirstOrDefaultAsync(x =>
-                    x.IsDeleted == false &&
-                    (x.CategoryName == req.RawCategory || x.Name == req.Title) &&
-                    (string.IsNullOrEmpty(req.Spec) || x.Spec == req.Spec));
-
+            var matchedMaterial = await _stockService.MatchMaterialAsync(req);
             if (matchedMaterial != null)
                 matched++;
             else
                 unmatched++;
 
-            await AutoSyncToStockAsync(req);
+            await _stockService.SyncPurchaseStockAsync(req);
         }
 
-        var stockList = await _stockRepository.ToListAsync(x => x.IsDeleted == false);
-        var totalQty = stockList.Sum(x => x.Quantity);
+        var stockList = _purchaseRequestRepository.Ado.SqlQuery<decimal>("SELECT IFNULL(SUM(Quantity),0) FROM materialstock WHERE IsDeleted=0");
+        var totalQty = stockList.FirstOrDefault();
         return $"同步完成：共处理 {approvedList.Count} 条审批通过的采购申请，其中 {matched} 条匹配到原料、{unmatched} 条归入杂物。库存总数量：{totalQty}";
+    }
+
+    /// <summary>
+    /// 查询单据的审批历史记录
+    /// </summary>
+    [HttpGet, Route("get/approve-history")]
+    [Permission("查看", "show")]
+    public async Task<List<PurchaseApproveHistory>> GetApproveHistory(int purchaseRequestId)
+    {
+        EnsureHistoryTable();
+        var list = await _historyRepository.ToListAsync(x => x.PurchaseRequestId == purchaseRequestId && x.IsDeleted == false);
+        return list.OrderByDescending(x => x.CreatedTime).ToList();
     }
 
     #region 导出
@@ -566,13 +540,6 @@ public class PurchaseRequestController : BaseApiController
             Environment.SetEnvironmentVariable("TMP", originalTmp);
         }
 
-        var domain = App.GetConfig<string>("AppSettings:DomainUrl", true)?.TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(domain))
-        {
-            var request = App.HttpContext?.Request;
-            if (request != null) domain = $"{request.Scheme}://{request.Host}";
-        }
-        _logger.LogInformation("{LogPath} - 下载域名: {Domain}", _logPath, domain);
         if (req.Format != null && req.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
         {
             var saveFolderPdf = System.IO.Path.Combine(webRootPath, "uploads", "export", "pdf");
@@ -580,11 +547,11 @@ public class PurchaseRequestController : BaseApiController
             var pdfRelative = System.IO.Path.Combine("uploads", "export", "pdf", $"{fileName}.pdf");
             var pdfIOPath = System.IO.Path.Combine(webRootPath, pdfRelative);
             if (await exportService.ExcelToPdf(newFileIOPath, pdfIOPath))
-                return domain + "/" + pdfRelative.Replace(System.IO.Path.DirectorySeparatorChar, '/');
+                return "/" + pdfRelative.Replace(System.IO.Path.DirectorySeparatorChar, '/');
         }
 
         var excelRelative = System.IO.Path.Combine("uploads", "export", "excel", $"{fileName}.xlsx");
-        return domain + "/" + excelRelative.Replace(System.IO.Path.DirectorySeparatorChar, '/');
+        return "/" + excelRelative.Replace(System.IO.Path.DirectorySeparatorChar, '/');
     }
 
     #endregion

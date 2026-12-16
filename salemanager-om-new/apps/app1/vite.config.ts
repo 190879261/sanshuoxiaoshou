@@ -29,6 +29,10 @@ export default defineConfig(({ mode, command }) => {
           changeOrigin: command === 'serve' && env.VITE_ENABLE_PROXY,
           rewrite: path => path.replace(/\/proxy/, ''),
         },
+        '/uploads': {
+          target: env.VITE_APP_API_BASEURL,
+          changeOrigin: true,
+        },
       },
     },
     // 构建选项 https://cn.vitejs.dev/config/build-options
